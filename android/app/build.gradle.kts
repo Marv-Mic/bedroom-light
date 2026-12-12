@@ -17,7 +17,7 @@ android {
 
     signingConfigs {
         create("release") {
-            // The keystore file is in the repo; its password lives only in the KS_PASS repository secret.
+            // The keystore is created by the first GitHub build and encrypted with the KS_PASS repository secret.
             storeFile = file("release.p12")
             storeType = "pkcs12"
             storePassword = System.getenv("KS_PASS") ?: ""
