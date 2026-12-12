@@ -1,10 +1,6 @@
 package mt.marvin.bedroomlight
 
-import android.Manifest
 import android.app.Activity
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -102,31 +98,14 @@ class SettingsActivity : Activity() {
 
         setContentView(ScrollView(this).apply { setBackgroundColor(getColor(R.color.icon_bg)); addView(col) })
 
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-        updateStatus = upd
-        updateButton = updBtn
-        if (intent?.getBooleanExtra("update", false) == true) checkOrInstall(upd, updBtn)
-        else Thread {
-            val v = Updater.newer(this)
-            if (v != null) runOnUiThread { upd.text = "Build $v is available (you have ${Updater.current(this)})."; updBtn.text = "Download update" }
-        }.start()
+
     }
 
     private var logView: TextView? = null
-    private var updateStatus: TextView? = null
-    private var updateButton: TextView? = null
 
     override fun onResume() {
         super.onResume()
         logView?.text = Light.logText(this).ifEmpty { "Nothing yet." }
-    }
-
-    override fun onNewIntent(i: Intent) {
-        super.onNewIntent(i)
-        val s = updateStatus; val b = updateButton
-        if (i.getBooleanExtra("update", false) && s != null && b != null) checkOrInstall(s, b)
     }
 
     private fun checkOrInstall(status: TextView, btn: TextView) {
