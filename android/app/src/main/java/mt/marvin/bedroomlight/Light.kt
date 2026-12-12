@@ -1,0 +1,191 @@
+package mt.marvin.bedroomlight
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+data class LightState(val on: Boolean, val brightness: Int, val ct: Int)
+
+/** Talks to the Shelly cloud and keeps the last known bulb state. */
+object Light {
+    const val DEFAULT_SERVER = "shelly-292-eu.shelly.cloud"
+    const val DEFAULT_DEVICE = "0892724226ec"
+
+    fun isWarm(s: LightState) = s.on && s.ct <= 3200 && s.brightness <= 5
+    fun isWhite(s: LightState) = s.on && s.ct >= 6000 && s.brightness >= 90
+
+    private fun prefs(c: Context) = c.getSharedPreferences("light", Context.MODE_PRIVATE)
+    fun key(c: Context) = prefs(c).getString("key", "") ?: ""
+    fun server(c: Context) = prefs(c).getString("srv", DEFAULT_SERVER) ?: DEFAULT_SERVER
+    fun device(c: Context) = prefs(c).getString("dev", DEFAULT_DEVICE) ?: DEFAULT_DEVICE
+
+    fun saveSettings(c: Context, key: String, srv: String, dev: String) {
+        val cleanSrv = srv.trim().removePrefix("https://").removePrefix("http://").substringBefore('/')
+        prefs(c).edit()
+            .putString("key", key.trim())
+            .putString("srv", cleanSrv.ifEmpty { DEFAULT_SERVER })
+            .putString("dev", dev.trim().ifEmpty { DEFAULT_DEVICE })
+            .apply()
+    }
+
+    fun cached(c: Context): LightState {
+        val p = prefs(c)
+        return LightState(p.getBoolean("on", false), p.getInt("br", 50), p.getInt("ct", 4000))
+    }
+
+    fun cacheAge(c: Context) = System.currentTimeMillis() - prefs(c).getLong("stamp", 0)
+
+    fun store(c: Context, s: LightState) {
+        prefs(c).edit()
+            .putBoolean("on", s.on).putInt("br", s.brightness).putInt("ct", s.ct)
+            .putLong("stamp", System.currentTimeMillis())
+            .apply()
+    }
+
+    // The Shelly cloud allows one request per second.
+    private val lock = Any()
+    private var lastCall = 0L
+
+    private fun post(c: Context, path: String, body: JSONObject): String {
+        synchronized(lock) {
+            val wait = lastCall + 1100 - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
+            lastCall = System.currentTimeMillis()
+        }
+        val url = URL("https://${server(c)}/v2/devices/api/$path?auth_key=" + URLEncoder.encode(key(c), "UTF-8"))
+        val con = url.openConnection() as HttpURLConnection
+        try {
+            con.requestMethod = "POST"
+            con.connectTimeout = 8000
+            con.readTimeout = 8000
+            con.doOutput = true
+            con.setRequestProperty("Content-Type", "application/json")
+            con.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = con.responseCode
+            val stream = if (code in 200..299) con.inputStream else con.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code == 401) throw Exception("Cloud key not accepted")
+            if (code !in 200..299) throw Exception("Shelly error $code")
+            return text
+        } finally {
+            con.disconnect()
+        }
+    }
+
+    fun fetch(c: Context): LightState {
+        val body = JSONObject()
+            .put("ids", JSONArray().put(device(c)))
+            .put("select", JSONArray().put("status"))
+        val txt = post(c, "get", body).trim()
+        val d: JSONObject = if (txt.startsWith("[")) {
+            JSONArray(txt).getJSONObject(0)
+        } else {
+            val o = JSONObject(txt)
+            o.optJSONArray("data")?.optJSONObject(0) ?: o
+        }
+        val st = d.optJSONObject("status") ?: JSONObject()
+        var comp: JSONObject? = null
+        val it = st.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            if (Regex("^(cct|light|white):0$").matches(k)) { comp = st.optJSONObject(k); break }
+        }
+        val cc = comp ?: st.optJSONArray("lights")?.optJSONObject(0) ?: JSONObject()
+        val on = when {
+            cc.has("output") -> cc.optBoolean("output")
+            cc.has("ison") -> cc.optBoolean("ison")
+            else -> cc.optBoolean("on")
+        }
+        val br = cc.optDouble("brightness", 50.0).roundToInt()
+        val ct = when {
+            cc.has("ct") -> cc.optDouble("ct").roundToInt()
+            cc.has("temp") -> cc.optDouble("temp").roundToInt()
+            cc.has("temperature") -> cc.optDouble("temperature").roundToInt()
+            else -> 4000
+        }
+        val s = LightState(on, br, ct)
+        store(c, s)
+        return s
+    }
+
+    /** Saves the new state straight away (so the widget updates instantly), then sends it. */
+    fun set(c: Context, s: LightState) {
+        store(c, s)
+        val b = JSONObject().put("id", device(c)).put("channel", 0).put("on", s.on)
+        if (s.on) b.put("brightness", s.brightness).put("temperature", s.ct)
+        post(c, "set/light", b)
+    }
+
+    /** Off, warm or white. Warm/white turn the light off if it is already on that preset. */
+    fun target(c: Context, which: String): LightState {
+        val cur = if (cacheAge(c) < 30_000) cached(c) else try { fetch(c) } catch (e: Exception) { cached(c) }
+        return when (which) {
+            "warm" -> if (isWarm(cur)) cur.copy(on = false) else LightState(true, 1, 2700)
+            "white" -> if (isWhite(cur)) cur.copy(on = false) else LightState(true, 100, 6500)
+            else -> cur.copy(on = false)
+        }
+    }
+
+    // Triangle: off at the top, warm 100% bottom-left, white 100% bottom-right.
+    private val VO = floatArrayOf(0.5f, 0.06f)
+    private val VY = floatArrayOf(0.06f, 0.94f)
+    private val VW = floatArrayOf(0.94f, 0.94f)
+    private val CO = intArrayOf(24, 22, 21)
+    private val CY = intArrayOf(255, 160, 67)
+    private val CW = intArrayOf(235, 242, 255)
+
+    /** Weights for (off, warm, white) at a point in 0..1 space. */
+    fun bary(x: Float, y: Float): FloatArray {
+        val d = (VY[1] - VW[1]) * (VO[0] - VW[0]) + (VW[0] - VY[0]) * (VO[1] - VW[1])
+        val a = ((VY[1] - VW[1]) * (x - VW[0]) + (VW[0] - VY[0]) * (y - VW[1])) / d
+        val b = ((VW[1] - VO[1]) * (x - VW[0]) + (VO[0] - VW[0]) * (y - VW[1])) / d
+        return floatArrayOf(a, b, 1 - a - b)
+    }
+
+    fun clamp(x: Float, y: Float): FloatArray {
+        val w = bary(x, y).map { max(0f, it) }
+        val s = w.sum()
+        return floatArrayOf(w[0] / s, w[1] / s, w[2] / s)
+    }
+
+    fun toLight(bc: FloatArray): LightState {
+        val b = ((1 - bc[0]) * 100).roundToInt()
+        val t = if (bc[1] + bc[2] > 0) bc[2] / (bc[1] + bc[2]) else 0.5f
+        val ct = (((2700 + t * 3800) / 100).roundToInt()) * 100
+        return LightState(b >= 1, max(1, b), ct)
+    }
+
+    fun fromLight(s: LightState): FloatArray {
+        val o = if (s.on) 1 - s.brightness / 100f else 1f
+        val t = ((s.ct - 2700) / 3800f).coerceIn(0f, 1f)
+        val r = 1 - o
+        return floatArrayOf(o, r * (1 - t), r * t)
+    }
+
+    fun pos(bc: FloatArray) = floatArrayOf(
+        bc[0] * VO[0] + bc[1] * VY[0] + bc[2] * VW[0],
+        bc[0] * VO[1] + bc[1] * VY[1] + bc[2] * VW[1]
+    )
+
+    fun color(bc: FloatArray): Int {
+        val r = (CO[0] * bc[0] + CY[0] * bc[1] + CW[0] * bc[2]).roundToInt().coerceIn(0, 255)
+        val g = (CO[1] * bc[0] + CY[1] * bc[1] + CW[1] * bc[2]).roundToInt().coerceIn(0, 255)
+        val b = (CO[2] * bc[0] + CY[2] * bc[1] + CW[2] * bc[2]).roundToInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** Colour of the bulb as shown on the widget: its mix at full brightness, grey when off. */
+    fun bulbColor(s: LightState): Int {
+        if (!s.on) return 0xFF3A3A3A.toInt()
+        val t = ((s.ct - 2700) / 3800f).coerceIn(0f, 1f)
+        return color(floatArrayOf(0f, 1 - t, t))
+    }
+
+    fun statusText(s: LightState) = if (s.on) "${s.brightness}%" else "OFF"
+    fun detailText(s: LightState) = if (s.on) "${s.ct}K" else ""
+}

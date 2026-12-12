@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/w_bg"
+    android:orientation="horizontal"
+    android:padding="5dp">
+    <FrameLayout
+        android:id="@+id/b_off"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_margin="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/btn">
+        <ImageView
+            android:id="@+id/i_off"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:src="@drawable/dot" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/b_warm"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_margin="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/btn">
+        <ImageView
+            android:id="@+id/i_warm"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:src="@drawable/dot" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/b_white"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_margin="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/btn">
+        <ImageView
+            android:id="@+id/i_white"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:src="@drawable/dot" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/b_exp"
+        android:layout_width="40dp"
+        android:layout_height="match_parent"
+        android:layout_margin="3dp"
+        android:background="@drawable/btn">
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_expand" />
+    </FrameLayout>
+</LinearLayout>
