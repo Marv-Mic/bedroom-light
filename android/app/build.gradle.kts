@@ -1,0 +1,47 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "mt.marvin.bedroomlight"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "mt.marvin.bedroomlight"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    signingConfigs {
+        create("release") {
+            // The keystore file is in the repo; its password lives only in the KS_PASS repository secret.
+            storeFile = file("release.p12")
+            storeType = "pkcs12"
+            storePassword = System.getenv("KS_PASS") ?: ""
+            keyAlias = "light"
+            keyPassword = System.getenv("KS_PASS") ?: ""
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
