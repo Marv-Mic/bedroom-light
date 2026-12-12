@@ -216,6 +216,7 @@ $('save').addEventListener('click', () => {
 const h = location.hash.slice(1);
 if (PRESETS[h]) { history.replaceState(null, '', location.pathname); preset(h); } else refresh();
 setInterval(() => { if (!document.hidden && !busy) refresh(); }, 15000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 </script>
