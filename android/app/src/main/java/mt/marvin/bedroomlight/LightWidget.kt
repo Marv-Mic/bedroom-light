@@ -22,7 +22,6 @@ class LightWidget : AppWidgetProvider() {
         Thread {
             if (Light.key(c).isNotEmpty()) try { Light.fetch(c) } catch (_: Exception) {}
             renderAll(c)
-            try { Updater.checkAndNotify(c) } catch (_: Exception) {}
             pending.finish()
         }.start()
     }
