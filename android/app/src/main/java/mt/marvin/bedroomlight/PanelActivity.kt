@@ -10,7 +10,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.content.Intent
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
@@ -64,6 +66,18 @@ class PanelActivity : Activity() {
         detail = TextView(this).apply { setTextColor(getColor(R.color.muted)); textSize = 13f; gravity = Gravity.END }
         top.addView(status, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         top.addView(detail)
+        val gear = ImageView(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            setColorFilter(getColor(R.color.icon_fg))
+            background = rounded(getColor(R.color.icon_bg), 22)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = "Settings and updates"
+            setOnClickListener {
+                startActivity(Intent(this@PanelActivity, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
+            }
+        }
+        top.addView(gear, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
         card.addView(top)
 
         tri = TriangleView(this) { s, final -> picked(s, final) }
