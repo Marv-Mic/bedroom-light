@@ -1,6 +1,7 @@
 {
   "name": "Bedroom light",
   "short_name": "Light",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
