@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.content.Intent
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,21 +42,13 @@ class PanelActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, 0)
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
-            setOnClickListener { finish() }
-        }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(getColor(R.color.card_bg), 32, getColor(R.color.card_bg))
             setPadding(dp(20), dp(18), dp(20), dp(18))
             isClickable = true
         }
-        root.addView(card, FrameLayout.LayoutParams(dp(360), WRAP_CONTENT, Gravity.CENTER).apply {
-            leftMargin = dp(16); rightMargin = dp(16)
-        })
 
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         status = TextView(this).apply {
@@ -99,7 +90,11 @@ class PanelActivity : Activity() {
         bWhite.setOnClickListener { presetTap("white") }
         card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
 
-        setContentView(root)
+        setContentView(card)
+        setFinishOnTouchOutside(true)
+        val screen = resources.displayMetrics.widthPixels
+        window.setLayout(minOf(dp(380), screen - dp(32)), WRAP_CONTENT)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
         show(Light.cached(this))
 
         if (Light.key(this).isNotEmpty()) io.execute {
@@ -154,11 +149,6 @@ class PanelActivity : Activity() {
             }
             LightWidget.renderAll(this)
         }
-    }
-
-    override fun finish() {
-        super.finish()
-        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
     }
 
     override fun onDestroy() {
