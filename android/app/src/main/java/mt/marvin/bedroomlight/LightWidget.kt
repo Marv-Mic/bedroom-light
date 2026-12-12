@@ -61,7 +61,6 @@ class LightWidget : AppWidgetProvider() {
         const val ACT_WARM = "mt.marvin.bedroomlight.WARM"
         const val ACT_WHITE = "mt.marvin.bedroomlight.WHITE"
 
-        private const val GREY = 0xFF5A5A5A.toInt()
         private const val WARM = 0xFFFFA043.toInt()
         private const val WHITE = 0xFFEBF2FF.toInt()
 
@@ -88,8 +87,8 @@ class LightWidget : AppWidgetProvider() {
         }
 
         private fun small(c: Context, s: LightState) = RemoteViews(c.packageName, R.layout.w_small).apply {
-            setInt(R.id.dot, "setColorFilter", Light.bulbColor(s))
-            setTextViewText(R.id.status, Light.statusText(s))
+            setInt(R.id.dot, "setColorFilter", if (s.on) Light.bulbColor(s) else c.getColor(R.color.icon_fg))
+            setTextViewText(R.id.status, if (s.on) "Light ${s.brightness}%" else "Light")
             setOnClickPendingIntent(R.id.root, if (Light.key(c).isEmpty()) settings(c) else panel(c))
         }
 
@@ -112,7 +111,7 @@ class LightWidget : AppWidgetProvider() {
             v.setInt(R.id.b_off, "setBackgroundResource", if (!s.on) R.drawable.btn_on else R.drawable.btn)
             v.setInt(R.id.b_warm, "setBackgroundResource", if (Light.isWarm(s)) R.drawable.btn_on else R.drawable.btn)
             v.setInt(R.id.b_white, "setBackgroundResource", if (Light.isWhite(s)) R.drawable.btn_on else R.drawable.btn)
-            v.setInt(R.id.i_off, "setColorFilter", GREY)
+            v.setInt(R.id.i_off, "setColorFilter", c.getColor(R.color.icon_fg))
             v.setInt(R.id.i_warm, "setColorFilter", WARM)
             v.setInt(R.id.i_white, "setColorFilter", WHITE)
         }

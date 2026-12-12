@@ -4,9 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -25,13 +23,13 @@ class SettingsActivity : Activity() {
 
     private fun field(label: String, value: String, secret: Boolean, parent: LinearLayout): EditText {
         parent.addView(TextView(this).apply {
-            text = label; setTextColor(0xFF8A8A8A.toInt()); textSize = 13f
+            text = label; setTextColor(getColor(R.color.muted)); textSize = 13f
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
         val e = EditText(this).apply {
-            setText(value); setTextColor(0xFFF2F2F2.toInt()); textSize = 16f; isSingleLine = true
+            setText(value); setTextColor(getColor(R.color.icon_fg)); textSize = 16f; isSingleLine = true
             inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                         else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            background = GradientDrawable().apply { setColor(0xFF161616.toInt()); cornerRadius = dp(12).toFloat() }
+            background = GradientDrawable().apply { setColor(getColor(R.color.icon_bg)); cornerRadius = dp(12).toFloat() }
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         parent.addView(e, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
@@ -49,23 +47,23 @@ class SettingsActivity : Activity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(36), dp(22), dp(28))
-            setBackgroundColor(0xFF0B0B0B.toInt())
+            setBackgroundColor(getColor(R.color.icon_bg))
         }
         col.addView(TextView(this).apply {
-            text = "Bedroom light"; textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFFF2F2F2.toInt())
+            text = "Bedroom light"; textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.icon_fg))
         })
         col.addView(TextView(this).apply {
             text = "Paste your Shelly cloud key once. In the Shelly app: User settings → Authorization cloud key. " +
                 "It stays on this phone.\n\nThen long-press your home screen → Widgets → Bedroom light, and resize it to 1×1, 2×1 or 4×1."
-            textSize = 15f; setTextColor(0xFF8A8A8A.toInt())
+            textSize = 15f; setTextColor(getColor(R.color.muted))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val key = field("Cloud key", Light.key(this), true, col)
         val srv = field("Server", Light.server(this), false, col)
         val dev = field("Device ID", Light.device(this), false, col)
 
-        val msg = TextView(this).apply { textSize = 14f; setTextColor(0xFF8A8A8A.toInt()) }
-        val save = button("Save and test", 0xFFFFA043.toInt(), 0xFF1A1310.toInt())
+        val msg = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
+        val save = button("Save and test", getColor(R.color.icon_fg), getColor(R.color.icon_bg))
         col.addView(save, LinearLayout.LayoutParams(MATCH_PARENT, dp(54)).apply { topMargin = dp(24) })
         col.addView(msg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
 
@@ -85,8 +83,8 @@ class SettingsActivity : Activity() {
         }
 
         // Updates
-        val upd = TextView(this).apply { textSize = 14f; setTextColor(0xFF8A8A8A.toInt()) }
-        val updBtn = button("Check for update", 0xFF161616.toInt(), 0xFFF2F2F2.toInt())
+        val upd = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
+        val updBtn = button("Check for update", getColor(R.color.icon_bg), getColor(R.color.icon_fg))
         col.addView(upd, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
         col.addView(updBtn, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         upd.text = "Version: build ${Updater.current(this)}"
@@ -94,15 +92,15 @@ class SettingsActivity : Activity() {
 
         // Activity log
         val logTitle = TextView(this).apply {
-            text = "Recent activity"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFFF2F2F2.toInt())
+            text = "Recent activity"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(getColor(R.color.icon_fg))
         }
         logView = TextView(this).apply {
-            textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(0xFF8A8A8A.toInt()); setTextIsSelectable(true)
+            textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(getColor(R.color.muted)); setTextIsSelectable(true)
         }
         col.addView(logTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
         col.addView(logView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(0xFF0B0B0B.toInt()); addView(col) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(getColor(R.color.icon_bg)); addView(col) })
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -112,7 +110,7 @@ class SettingsActivity : Activity() {
         if (intent?.getBooleanExtra("update", false) == true) checkOrInstall(upd, updBtn)
         else Thread {
             val v = Updater.newer(this)
-            if (v != null) runOnUiThread { upd.text = "Build $v is available (you have ${Updater.current(this)})."; updBtn.text = "Install update" }
+            if (v != null) runOnUiThread { upd.text = "Build $v is available (you have ${Updater.current(this)})."; updBtn.text = "Download update" }
         }.start()
     }
 
@@ -132,21 +130,17 @@ class SettingsActivity : Activity() {
     }
 
     private fun checkOrInstall(status: TextView, btn: TextView) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            status.text = "Allow \"Install unknown apps\" for Bedroom light, then come back and tap again."
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            return
-        }
         status.text = "Checking…"
         Thread {
             val v = Updater.newer(this)
-            if (v == null) { runOnUiThread { status.text = "Up to date (build ${Updater.current(this)})."; btn.text = "Check for update" }; return@Thread }
-            runOnUiThread { status.text = "Downloading build $v…" }
-            try {
-                Updater.install(this)
-                runOnUiThread { status.text = "Installing build $v…" }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Update failed: " + (e.message ?: "unknown error") }
+            runOnUiThread {
+                if (v == null) {
+                    status.text = "Up to date (build ${Updater.current(this)})."
+                    btn.text = "Check for update"
+                } else {
+                    status.text = "Downloading build $v. Open the file when it finishes and tap Install."
+                    startActivity(Updater.downloadIntent())
+                }
             }
         }.start()
     }

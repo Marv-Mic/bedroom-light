@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fallbacks taken from Marvin's home screen; Android 12+ uses the wallpaper theme instead (values-v31). -->
+    <color name="icon_bg">#FF221A18</color>
+    <color name="icon_fg">#FFFDEDE9</color>
+    <color name="card_bg">#FF372E2C</color>
+    <color name="muted">#FFD8C2BC</color>
+</resources>

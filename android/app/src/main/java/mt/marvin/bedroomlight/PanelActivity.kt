@@ -48,7 +48,7 @@ class PanelActivity : Activity() {
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(0xFF000000.toInt(), 32, 0xFF222222.toInt())
+            background = rounded(getColor(R.color.card_bg), 32, getColor(R.color.card_bg))
             setPadding(dp(20), dp(18), dp(20), dp(18))
             isClickable = true
         }
@@ -58,9 +58,9 @@ class PanelActivity : Activity() {
 
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         status = TextView(this).apply {
-            setTextColor(0xFFF2F2F2.toInt()); textSize = 22f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(getColor(R.color.icon_fg)); textSize = 22f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        detail = TextView(this).apply { setTextColor(0xFF8A8A8A.toInt()); textSize = 13f; gravity = Gravity.END }
+        detail = TextView(this).apply { setTextColor(getColor(R.color.muted)); textSize = 13f; gravity = Gravity.END }
         top.addView(status, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         top.addView(detail)
         card.addView(top)
@@ -70,7 +70,7 @@ class PanelActivity : Activity() {
 
         val hint = TextView(this).apply {
             text = "Drag: up = off · left = warm · right = white"
-            setTextColor(0xFF8A8A8A.toInt()); textSize = 12f; gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.muted)); textSize = 12f; gravity = Gravity.CENTER
         }
         card.addView(hint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
@@ -94,8 +94,8 @@ class PanelActivity : Activity() {
 
     private fun preset(label: String) = TextView(this).apply {
         text = label; gravity = Gravity.CENTER; textSize = 13f
-        setTextColor(0xFFF2F2F2.toInt()); typeface = Typeface.DEFAULT_BOLD
-        background = rounded(0xFF161616.toInt(), 18)
+        setTextColor(getColor(R.color.icon_fg)); typeface = Typeface.DEFAULT_BOLD
+        background = rounded(getColor(R.color.icon_bg), 18)
     }
 
     private fun show(s: LightState) {
@@ -103,9 +103,9 @@ class PanelActivity : Activity() {
         detail.text = Light.detailText(s)
         tri.bc = Light.fromLight(s)
         tri.lit = s.on
-        bOff.background = rounded(0xFF161616.toInt(), 18, if (!s.on) 0xFFF2F2F2.toInt() else 0)
-        bWarm.background = rounded(0xFF161616.toInt(), 18, if (Light.isWarm(s)) 0xFFF2F2F2.toInt() else 0)
-        bWhite.background = rounded(0xFF161616.toInt(), 18, if (Light.isWhite(s)) 0xFFF2F2F2.toInt() else 0)
+        bOff.background = rounded(getColor(R.color.icon_bg), 18, if (!s.on) getColor(R.color.icon_fg) else 0)
+        bWarm.background = rounded(getColor(R.color.icon_bg), 18, if (Light.isWarm(s)) getColor(R.color.icon_fg) else 0)
+        bWhite.background = rounded(getColor(R.color.icon_bg), 18, if (Light.isWhite(s)) getColor(R.color.icon_fg) else 0)
     }
 
     // While dragging, send at most about once a second (the cloud's limit); always send where you let go.
