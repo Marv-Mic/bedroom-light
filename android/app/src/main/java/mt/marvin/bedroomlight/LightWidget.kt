@@ -18,11 +18,11 @@ class LightWidget : AppWidgetProvider() {
 
     override fun onUpdate(c: Context, mgr: AppWidgetManager, ids: IntArray) {
         renderAll(c)
-        if (Light.key(c).isEmpty()) return
         val pending = goAsync()
         Thread {
-            try { Light.fetch(c) } catch (_: Exception) {}
+            if (Light.key(c).isNotEmpty()) try { Light.fetch(c) } catch (_: Exception) {}
             renderAll(c)
+            try { Updater.checkAndNotify(c) } catch (_: Exception) {}
             pending.finish()
         }.start()
     }
