@@ -108,18 +108,35 @@ class SettingsActivity : Activity() {
         logView?.text = Light.logText(this).ifEmpty { "Nothing yet." }
     }
 
+    private var pending: Long? = null
+
     private fun checkOrInstall(status: TextView, btn: TextView) {
-        status.text = "Checking…"
-        Thread {
-            val v = Updater.newer(this)
-            runOnUiThread {
-                if (v == null) {
-                    status.text = "Up to date (build ${Updater.current(this)})."
-                    btn.text = "Check for update"
-                } else {
-                    status.text = "Downloading build $v. Open the file when it finishes and tap Install."
-                    startActivity(Updater.downloadIntent())
+        val v = pending
+        if (v == null) {
+            status.text = "Checking…"
+            Thread {
+                val n = Updater.newer(this)
+                runOnUiThread {
+                    pending = n
+                    if (n == null) status.text = "Up to date (build ${Updater.current(this)})."
+                    else { status.text = "Build $n is available (you have ${Updater.current(this)})."; btn.text = "Update now" }
                 }
+            }.start()
+            return
+        }
+        if (!packageManager.canRequestPackageInstalls()) {
+            status.text = "Allow \"Install unknown apps\" for Bedroom light, then come back and tap Update now again."
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        status.text = "Downloading build $v…"
+        Thread {
+            try {
+                Updater.install(this)
+                runOnUiThread { status.text = "Installing build $v…" }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Update failed: " + (e.message ?: "unknown error") }
             }
         }.start()
     }
