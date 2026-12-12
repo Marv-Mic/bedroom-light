@@ -47,16 +47,41 @@ object Light {
             .apply()
     }
 
-    // The Shelly cloud allows one request per second.
+    // The Shelly cloud allows one request per second. The gap is measured from when the
+    // previous request *finished*, because the cloud counts arrival times, not send times.
+    private const val GAP_MS = 1500L
     private val lock = Any()
-    private var lastCall = 0L
+    private var lastDone = 0L
+
+    class HttpError(val code: Int, msg: String) : Exception(msg)
 
     private fun post(c: Context, path: String, body: JSONObject): String {
         synchronized(lock) {
-            val wait = lastCall + 1100 - System.currentTimeMillis()
-            if (wait > 0) Thread.sleep(wait)
-            lastCall = System.currentTimeMillis()
+            var last: Exception? = null
+            for (attempt in 1..3) {
+                val wait = lastDone + GAP_MS - System.currentTimeMillis()
+                if (wait > 0) Thread.sleep(wait)
+                val started = System.currentTimeMillis()
+                try {
+                    val text = request(c, path, body)
+                    log(c, "$path ok ${System.currentTimeMillis() - started}ms" + if (attempt > 1) " (try $attempt)" else "")
+                    return text
+                } catch (e: HttpError) {
+                    log(c, "$path HTTP ${e.code} ${System.currentTimeMillis() - started}ms")
+                    if (e.code == 401) throw e
+                    last = e
+                } catch (e: Exception) {
+                    log(c, "$path ${e.javaClass.simpleName}: ${e.message}")
+                    last = e
+                } finally {
+                    lastDone = System.currentTimeMillis()
+                }
+            }
+            throw last ?: Exception("Couldn't reach the bulb")
         }
+    }
+
+    private fun request(c: Context, path: String, body: JSONObject): String {
         val url = URL("https://${server(c)}/v2/devices/api/$path?auth_key=" + URLEncoder.encode(key(c), "UTF-8"))
         val con = url.openConnection() as HttpURLConnection
         try {
@@ -69,13 +94,26 @@ object Light {
             val code = con.responseCode
             val stream = if (code in 200..299) con.inputStream else con.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code == 401) throw Exception("Cloud key not accepted")
-            if (code !in 200..299) throw Exception("Shelly error $code")
+            if (code == 401) throw HttpError(code, "Cloud key not accepted")
+            if (code == 429) throw HttpError(code, "Shelly busy, try again")
+            if (code !in 200..299) throw HttpError(code, "Shelly error $code")
             return text
         } finally {
             con.disconnect()
         }
     }
+
+    // Small activity log shown in the app, to track down any remaining errors.
+    private val timeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK)
+
+    fun log(c: Context, line: String) {
+        val p = prefs(c)
+        val lines = (p.getString("log", "") ?: "").lines().filter { it.isNotBlank() }
+        val next = (listOf(timeFmt.format(java.util.Date()) + "  " + line) + lines).take(25)
+        p.edit().putString("log", next.joinToString("\n")).apply()
+    }
+
+    fun logText(c: Context) = prefs(c).getString("log", "") ?: ""
 
     fun fetch(c: Context): LightState {
         val body = JSONObject()
@@ -123,7 +161,7 @@ object Light {
 
     /** Off, warm or white. Warm/white turn the light off if it is already on that preset. */
     fun target(c: Context, which: String): LightState {
-        val cur = if (cacheAge(c) < 30_000) cached(c) else try { fetch(c) } catch (e: Exception) { cached(c) }
+        val cur = if (cacheAge(c) < 120_000) cached(c) else try { fetch(c) } catch (e: Exception) { cached(c) }
         return when (which) {
             "warm" -> if (isWarm(cur)) cur.copy(on = false) else LightState(true, 1, 2700)
             "white" -> if (isWhite(cur)) cur.copy(on = false) else LightState(true, 100, 6500)
