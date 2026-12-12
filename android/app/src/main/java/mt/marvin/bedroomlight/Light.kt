@@ -160,8 +160,7 @@ object Light {
     }
 
     /** Off, warm or white. Warm/white turn the light off if it is already on that preset. */
-    fun target(c: Context, which: String): LightState {
-        val cur = if (cacheAge(c) < 120_000) cached(c) else try { fetch(c) } catch (e: Exception) { cached(c) }
+    fun decide(cur: LightState, which: String): LightState {
         return when (which) {
             "warm" -> if (isWarm(cur)) cur.copy(on = false) else LightState(true, 1, 2700)
             "white" -> if (isWhite(cur)) cur.copy(on = false) else LightState(true, 100, 6500)

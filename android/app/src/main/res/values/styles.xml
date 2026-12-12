@@ -3,7 +3,7 @@
     <style name="Panel" parent="@android:style/Theme.Translucent.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
     <string name="widget_desc">Off, warm and white buttons for the bedroom bulb, plus a drag triangle.</string>
 </resources>

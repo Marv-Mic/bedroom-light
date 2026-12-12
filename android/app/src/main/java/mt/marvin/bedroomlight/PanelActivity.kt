@@ -41,6 +41,7 @@ class PanelActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, 0)
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(0x99000000.toInt())
@@ -131,7 +132,7 @@ class PanelActivity : Activity() {
     private fun presetTap(which: String) {
         io.execute {
             try {
-                val t = Light.target(this, which)
+                val t = Light.decide(Light.cached(this), which)
                 ui.post { show(t) }
                 Light.set(this, t)
             } catch (e: Exception) {
@@ -139,6 +140,11 @@ class PanelActivity : Activity() {
             }
             LightWidget.renderAll(this)
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
     }
 
     override fun onDestroy() {
