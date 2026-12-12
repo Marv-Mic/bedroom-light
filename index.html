@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bedroom light</title>
+<meta name="theme-color" content="#0e0c0b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0c0b;--card:#1a1715;--line:#2b2623;--ink:#f4efe9;--mute:#9b918a;--warm:#ffb35c;--cool:#dfe9ff;--glow:#ffb35c;--lvl:.6}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+body{min-height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 18px);max-width:520px;margin:auto}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:22px;font-weight:800;margin:0}
+#st{font-size:13px;color:var(--mute)}
+#gear{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center}
+#gear svg{width:20px;height:20px}
+</style>
+<header>
+  <div><h1>Bedroom light</h1><div id="st">Connecting…</div></div>
+  <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<style>
+#hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:300px}
+#orb{width:min(62vw,250px);aspect-ratio:1;border-radius:50%;position:relative;transition:background .4s,box-shadow .4s,opacity .4s;
+ background:radial-gradient(circle at 50% 42%,#fff 0,var(--glow) 38%,color-mix(in srgb,var(--glow) 40%,transparent) 70%,transparent 72%);
+ box-shadow:0 0 calc(var(--lvl)*140px) calc(var(--lvl)*40px) color-mix(in srgb,var(--glow) 45%,transparent);opacity:calc(.35 + var(--lvl)*.65)}
+#orb.off{background:radial-gradient(circle at 50% 42%,#3a3431 0,#24201e 60%,transparent 72%);box-shadow:none;opacity:1}
+#read{text-align:center;font-size:15px;color:var(--mute)}
+#read b{color:var(--ink);font-size:28px;font-weight:800;display:block;line-height:1.1}
+</style>
+<section id="hero"><div id="orb" class="off"></div><div id="read"><b id="rb">—</b><span id="rs"></span></div></section>
+
+<style>
+#presets{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.p{min-height:96px;border-radius:22px;padding:16px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;background:var(--card);border:2px solid transparent;transition:border-color .2s,transform .1s}
+.p:active{transform:scale(.97)}
+.p strong{font-size:19px;font-weight:800}
+.p span{font-size:13px;color:var(--mute)}
+.p i{width:26px;height:26px;border-radius:50%}
+#pw i{background:var(--warm);box-shadow:0 0 16px var(--warm)}
+#pc i{background:var(--cool);box-shadow:0 0 16px var(--cool)}
+.p.on{border-color:currentColor}
+#pw.on{color:var(--warm)}#pc.on{color:var(--cool)}
+.p.on strong{color:var(--ink)}
+.p:focus-visible,#off:focus-visible,#gear:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+<section id="presets">
+  <button class="p" id="pw" data-k="warm"><i></i><div><strong>Warm 1%</strong><br><span>Tap again to turn off</span></div></button>
+  <button class="p" id="pc" data-k="white"><i></i><div><strong>White 100%</strong><br><span>Tap again to turn off</span></div></button>
+</section>
+
+<style>
+#ctl{background:var(--card);border-radius:22px;padding:18px;margin-top:12px;display:grid;gap:16px}
+label{display:grid;gap:8px;font-size:14px;color:var(--mute)}
+label div{display:flex;justify-content:space-between}
+label output{color:var(--ink);font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;border-radius:18px;margin:0;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:36px;border-radius:18px;background:var(--tr)}
+input[type=range]::-moz-range-track{height:36px;border-radius:18px;background:var(--tr)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:36px;height:36px;border-radius:50%;background:#fff;border:3px solid var(--bg)}
+input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid var(--bg)}
+#br{--tr:linear-gradient(90deg,#2b2623,#f4efe9)}
+#ct{--tr:linear-gradient(90deg,#ffa043,#fff1dc,#dfe9ff)}
+#off{min-height:52px;border-radius:16px;background:#2b2623;font-weight:800}
+</style>
+<section id="ctl">
+  <label for="br"><div>Brightness <output id="bro">–</output></div><input id="br" type="range" min="1" max="100" value="50"></label>
+  <label for="ct"><div>Colour <output id="cto">–</output></div><input id="ct" type="range" min="2700" max="6500" step="100" value="4000"></label>
+  <button id="off">Turn off</button>
+</section>
+
+<style>
+#set{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:5}
+#set.open{display:flex}
+#sheet{background:var(--card);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 22px);display:grid;gap:14px}
+#sheet h2{margin:0;font-size:20px}
+#sheet p{margin:0;font-size:14px;color:var(--mute)}
+#sheet input{font:inherit;font-size:16px;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:10px}.row button{flex:1;min-height:48px;border-radius:14px;font-weight:800}
+#save{background:var(--warm);color:#1a1310}#close{background:#2b2623}
+</style>
+<div id="set" role="dialog" aria-modal="true" aria-labelledby="sh"><div id="sheet">
+  <h2 id="sh">Settings</h2>
+  <p>Paste your Shelly cloud key. In the Shelly app: User settings → Authorization cloud key. It is stored only on this device.</p>
+  <label for="k">Cloud key<input id="k" type="password" autocomplete="off" spellcheck="false"></label>
+  <label for="srv">Server<input id="srv" spellcheck="false"></label>
+  <label for="dev">Device ID<input id="dev" spellcheck="false"></label>
+  <div class="row"><button id="close">Cancel</button><button id="save">Save</button></div>
+</div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = {srv:'shelly-292-eu.shelly.cloud', dev:'0892724226ec', k:''};
+const store = {
+  get(n){ try { return localStorage.getItem('bulb_'+n) ?? DEF[n]; } catch(e){ return DEF[n]; } },
+  set(n,v){ try { localStorage.setItem('bulb_'+n, v); } catch(e){} }
+};
+const PRESETS = {
+  warm:  {brightness:1,   temperature:2700, match: s => s.ct <= 3200 && s.brightness <= 5},
+  white: {brightness:100, temperature:6500, match: s => s.ct >= 6000 && s.brightness >= 90}
+};
+let state = null, stamp = 0, busy = false;
+
+// Shelly cloud allows 1 request per second: queue everything.
+let last = 0, chain = Promise.resolve();
+function call(path, body){
+  const run = async () => {
+    const wait = last + 1100 - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    last = Date.now();
+    const r = await fetch(`https://${store.get('srv')}/v2/devices/api/${path}?auth_key=${encodeURIComponent(store.get('k'))}`,
+      {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const txt = await r.text();
+    if (!r.ok) throw new Error(r.status === 401 ? 'Cloud key not accepted' : 'Error ' + r.status);
+    try { return JSON.parse(txt); } catch(e){ return null; }
+  };
+  const p = chain.then(run, run);
+  chain = p.catch(() => {});
+  return p;
+}
+
+function parse(res){
+  const d = Array.isArray(res) ? res[0] : (res?.data?.[0] ?? res);
+  if (!d) return null;
+  const st = d.status || {};
+  const key = Object.keys(st).find(k => /^(cct|light|white):0$/.test(k));
+  const c = key ? st[key] : (st.lights?.[0] || {});
+  return {
+    online: d.online !== false && d.online !== 0,
+    on: !!(c.output ?? c.ison ?? c.on),
+    brightness: Math.round(c.brightness ?? 0),
+    ct: Math.round(c.ct ?? c.temp ?? c.temperature ?? 4000)
+  };
+}
+
+async function refresh(){
+  if (!store.get('k')) { msg('Add your cloud key in settings'); return; }
+  try {
+    const s = parse(await call('get', {ids:[store.get('dev')], select:['status']}));
+    if (!s) throw new Error('No data from bulb');
+    state = s; stamp = Date.now(); render();
+    msg(s.online ? 'Connected' : 'Bulb is offline');
+  } catch(e){ msg(e.message === 'Failed to fetch' ? 'No connection' : e.message); }
+}
+
+async function set(p){
+  busy = true;
+  try {
+    await call('set/light', Object.assign({id:store.get('dev'), channel:0}, p));
+    state = Object.assign(state || {online:true}, {
+      on: p.on, brightness: p.brightness ?? state?.brightness ?? 50, ct: p.temperature ?? state?.ct ?? 4000});
+    stamp = Date.now(); render(); msg('Connected');
+  } catch(e){ msg(e.message === 'Failed to fetch' ? 'No connection' : e.message); }
+  busy = false;
+}
+
+async function preset(name){
+  if (!store.get('k')) { openSet(); return; }
+  if (!state || Date.now() - stamp > 8000) await refresh();
+  const P = PRESETS[name];
+  if (state && state.on && P.match(state)) await set({on:false});
+  else await set({on:true, brightness:P.brightness, temperature:P.temperature});
+}
+
+function warmth(ct){ const t = (ct - 2700) / 3800;
+  const a = [255,160,67], b = [223,233,255]; return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')})`; }
+function render(){
+  const s = state; if (!s) return;
+  $('orb').classList.toggle('off', !s.on);
+  document.documentElement.style.setProperty('--glow', warmth(s.ct));
+  document.documentElement.style.setProperty('--lvl', (0.15 + s.brightness/100*0.85).toFixed(2));
+  $('rb').textContent = s.on ? s.brightness + '%' : 'Off';
+  $('rs').textContent = s.on ? s.ct + ' K' : '';
+  $('pw').classList.toggle('on', s.on && PRESETS.warm.match(s));
+  $('pc').classList.toggle('on', s.on && PRESETS.white.match(s));
+  if (!dragging) { $('br').value = s.brightness || 1; $('ct').value = s.ct; }
+  $('bro').textContent = $('br').value + '%'; $('cto').textContent = $('ct').value + ' K';
+}
+function msg(t){ $('st').textContent = t; }
+
+let dragging = false;
+for (const id of ['br','ct']) {
+  const el = $(id);
+  el.addEventListener('input', () => { dragging = true; $('bro').textContent = $('br').value + '%'; $('cto').textContent = $('ct').value + ' K'; });
+  el.addEventListener('change', () => { dragging = false;
+    set({on:true, brightness:+$('br').value, temperature:+$('ct').value}); });
+}
+$('pw').addEventListener('click', () => preset('warm'));
+$('pc').addEventListener('click', () => preset('white'));
+$('off').addEventListener('click', () => set({on:false}));
+
+function openSet(){ $('k').value = store.get('k'); $('srv').value = store.get('srv'); $('dev').value = store.get('dev'); $('set').classList.add('open'); $('k').focus(); }
+$('gear').addEventListener('click', openSet);
+$('close').addEventListener('click', () => $('set').classList.remove('open'));
+$('save').addEventListener('click', () => {
+  store.set('k', $('k').value.trim()); store.set('srv', $('srv').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''));
+  store.set('dev', $('dev').value.trim()); $('set').classList.remove('open'); refresh();
+});
+
+// Home-screen shortcuts open #warm or #white and run the preset straight away.
+const h = location.hash.slice(1);
+if (PRESETS[h]) { history.replaceState(null, '', location.pathname); preset(h); } else refresh();
+setInterval(() => { if (!document.hidden && !busy) refresh(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
+</script>
+</body>
+</html>
