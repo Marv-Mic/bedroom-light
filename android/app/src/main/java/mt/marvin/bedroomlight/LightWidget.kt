@@ -42,7 +42,7 @@ class LightWidget : AppWidgetProvider() {
         val pending = goAsync()
         Thread {
             try {
-                val t = Light.target(c, which)
+                val t = Light.decide(Light.cached(c), which)
                 Light.store(c, t)
                 renderAll(c)
                 Light.set(c, t)
@@ -88,7 +88,8 @@ class LightWidget : AppWidgetProvider() {
 
         private fun small(c: Context, s: LightState) = RemoteViews(c.packageName, R.layout.w_small).apply {
             setInt(R.id.dot, "setColorFilter", if (s.on) Light.bulbColor(s) else c.getColor(R.color.icon_fg))
-            setTextViewText(R.id.status, if (s.on) "Light ${s.brightness}%" else "Light")
+            setTextViewText(R.id.status, if (s.on) "${s.brightness}%" else "")
+            setViewVisibility(R.id.status, if (s.on) android.view.View.VISIBLE else android.view.View.GONE)
             setOnClickPendingIntent(R.id.root, if (Light.key(c).isEmpty()) settings(c) else panel(c))
         }
 
