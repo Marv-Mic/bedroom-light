@@ -1,0 +1,17 @@
+{
+  "name": "Bedroom light",
+  "short_name": "Light",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e0c0b",
+  "theme_color": "#0e0c0b",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Warm 1%", "short_name": "Warm", "url": "./#warm", "icons": [{"src": "warm-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "White 100%", "short_name": "White", "url": "./#white", "icons": [{"src": "white-192.png", "sizes": "192x192", "type": "image/png"}]}
+  ]
+}
