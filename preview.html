@@ -34,11 +34,11 @@ ol b{color:var(--ink)}
   <p class="lead">This is how the home-screen widget will look and behave. Try it here before it gets built as a real Android widget.</p>
   <div id="mode"><i></i><span id="modet">Demo mode: no real bulb</span></div>
   <ol>
-    <li><b>Tap anywhere on the triangle</b>: the dot jumps there and the light follows. Top = off, bottom-left = warm 100%, bottom-right = white 100%.</li>
+    <li><b>Off</b>: turns the light off.</li>
     <li><b>Warm 1% / White 100%</b>: switches to that preset, or turns the light off if it's already on it.</li>
-    <li><b>Expand icon</b>: opens the floating panel where you drag the dot smoothly.</li>
+    <li><b>Expand icon</b>: opens the floating triangle. Drag the dot: top = off, bottom-left = warm 100%, bottom-right = white 100%.</li>
   </ol>
-  <p class="lead" style="font-size:14px">On the real widget, taps snap to 36 spots, same as here. The drag panel is smooth.</p>
+  
 </section>
 
 <style>
@@ -64,17 +64,16 @@ ol b{color:var(--ink)}
 .tri{position:relative;cursor:crosshair;touch-action:none}
 .tri canvas{width:100%;display:block}
 .lab{position:absolute;font-size:12px;color:var(--mute)}
-.ps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.ps button{min-height:44px;border-radius:99px;background:#161616;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid transparent}
+.ps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.ps button{min-height:64px;border-radius:20px;background:#161616;font-weight:800;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1.5px solid transparent}
 .ps button i{width:10px;height:10px;border-radius:50%}
-#pw i{background:var(--warm)}#pc i{background:var(--cool)}
+#po i{background:#333;border:1.5px solid #666}#pw i{background:var(--warm)}#pc i{background:var(--cool)}
 .ps button.on{border-color:var(--ink)}
 .ps button:focus-visible,#exp:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 </style>
   <div class="w" id="widget">
     <div class="wt"><span class="dot" id="wstate">OFF</span><button id="exp" aria-label="Open drag panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>
-    <div class="tri" id="wtri"><canvas id="wc"></canvas></div>
-    <div class="ps"><button id="pw"><i></i>Warm 1%</button><button id="pc"><i></i>White 100%</button></div>
+    <div class="ps"><button id="po"><i></i>Off</button><button id="pw"><i></i>Warm 1%</button><button id="pc"><i></i>White 100%</button></div>
   </div>
 </div>
 </section>
@@ -188,11 +187,11 @@ function pick(bc, final){
   if(!final){ state={...state,...L}; renderText(); const now=Date.now(); if(now-lastSend>1200){ lastSend=now; send(L); } else { clearTimeout(pend); pend=setTimeout(()=>{ lastSend=Date.now(); send(toLight(bc)); },1200-(now-lastSend)); } return; }
   clearTimeout(pend); lastSend=Date.now(); send(L);
 }
-const wt = makeTri($('wtri'), $('wc'), pick, false);
 const pt = makeTri($('ptri'), $('pc2'), pick, true);
 
 const P = { warm:{brightness:1,ct:2700, m:s=>s.ct<=3200&&s.brightness<=5}, white:{brightness:100,ct:6500,m:s=>s.ct>=6000&&s.brightness>=90} };
 function preset(n){ const p=P[n]; if(state.on && p.m(state)) send({on:false}); else send({on:true,brightness:p.brightness,ct:p.ct}); }
+$('po').addEventListener('click',()=>send({on:false}));
 $('pw').addEventListener('click',()=>preset('warm'));
 $('pc').addEventListener('click',()=>preset('white'));
 $('exp').addEventListener('click',()=>{ $('panel').classList.add('open'); pt.set(fromLight(state)); });
@@ -203,11 +202,11 @@ function renderText(){
   const t = state.on ? `${state.brightness}% · ${state.ct}K` : 'OFF';
   $('wstate').textContent=t; $('pstate').textContent = state.on ? state.brightness+'%' : 'OFF';
   $('pdetail').textContent = state.on ? state.ct+' K' : '';
-  $('pw').classList.toggle('on', state.on && P.warm.m(state)); $('pc').classList.toggle('on', state.on && P.white.m(state));
+  $('po').classList.toggle('on', !state.on); $('pw').classList.toggle('on', state.on && P.warm.m(state)); $('pc').classList.toggle('on', state.on && P.white.m(state));
   const c = state.on ? mix(fromLight(state)) : [20,20,20], a = state.on ? 0.25+state.brightness/100*0.75 : 0;
   $('bulbsim').style.background=`rgb(${c.join(',')})`; $('bulbsim').style.boxShadow= state.on?`0 0 ${10+a*40}px ${a*14}px rgba(${c.join(',')},${a})`:'none';
 }
-function render(){ renderText(); wt.set(fromLight(state)); pt.set(fromLight(state)); }
+function render(){ renderText(); pt.set(fromLight(state)); }
 const tick=()=>{ const d=new Date(); $('clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
 tick(); setInterval(tick,30000); $('date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
 refresh();
