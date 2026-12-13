@@ -85,12 +85,14 @@ object Cam {
                     var fw: String? = null
                     var useHost = h
                     for (i in 0 until 6) { // the camera's web server can take a few seconds after Wi-Fi joins
-                        fw = probe(n, h) ?: probe(n, DEFAULT_HOST)?.also { useHost = DEFAULT_HOST }
+                        fw = probe(n, h)
+                        if (fw == null && h != DEFAULT_HOST) { fw = probe(n, DEFAULT_HOST); if (fw != null) useHost = DEFAULT_HOST }
                         if (fw != null) break
                         Thread.sleep(1000)
                     }
-                    if (fw == null) { l.onFailed("Joined the Wi-Fi but the camera didn't answer. Try again."); return@Thread }
-                    use(c, n, useHost, fw)
+                    val found = fw
+                    if (found == null) { l.onFailed("Joined the Wi-Fi but the camera didn't answer. Try again."); return@Thread }
+                    use(c, n, useHost, found)
                     rememberSsid(c)
                     l.onConnected()
                 }.start()
