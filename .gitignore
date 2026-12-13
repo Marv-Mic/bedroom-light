@@ -2,10 +2,6 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
-receipts/.gradle/
-receipts/build/
-receipts/app/build/
-receipts/local.properties
 dashcam/.gradle/
 dashcam/build/
 dashcam/app/build/
