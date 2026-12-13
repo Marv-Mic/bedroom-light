@@ -4,6 +4,7 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -15,11 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The offline queue. Each Send makes a folder of photos plus a small info file.
- * A one-off job sends it as soon as there's internet; the folder is deleted only after Gmail accepts it.
+ * A one-off job uploads it to Drive as soon as there's internet; each photo is deleted only after Drive confirms it.
  */
 object Outbox {
     const val PREFS = "receipts"
-    private const val MAX_PART_BYTES = 15L * 1024 * 1024
     private val sending = AtomicBoolean(false)
 
     class Batch(val dir: File, val info: Properties) {
@@ -58,6 +58,7 @@ object Outbox {
         if (!category.isNullOrBlank()) info.setProperty("category", category)
         if (note.isNotBlank()) info.setProperty("note", note.trim())
         info.setProperty("oneReceipt", oneReceipt.toString())
+        info.setProperty("total", photos.size.toString())
         info.setProperty("warranty", warranty.toString())
         Batch(dir, info).save()
         ReceiptWidget.refresh(c)
@@ -81,22 +82,20 @@ object Outbox {
 
     enum class Result { DONE, RETRY, NEEDS_SETUP }
 
-    /** Sends everything in the queue. Runs on a background thread. */
+    /** Uploads everything in the queue. Runs on a background thread. */
     fun sendAll(c: Context): Result {
         if (!sending.compareAndSet(false, true)) return Result.DONE
         try {
-            val p = prefs(c)
-            val user = p.getString("email", "")!!.trim()
-            val pass = p.getString("password", "")!!.replace(" ", "")
+            val url = prefs(c).getString("driveUrl", "")!!.trim()
             var sent = 0
             while (true) {
                 val batch = pending(c).firstOrNull { it.error != "setup" } ?: break
-                if (user.isEmpty() || pass.isEmpty()) { markAll(c, "setup"); return Result.NEEDS_SETUP }
+                if (url.isEmpty()) { markAll(c, "setup"); return Result.NEEDS_SETUP }
                 try {
-                    sendBatch(user, pass, batch)
-                } catch (e: Mailer.AuthError) {
+                    uploadBatch(url, batch)
+                } catch (e: Uploader.SetupError) {
                     markAll(c, "setup")
-                    Ui.toast(c, "Receipts not sent: Gmail refused the app password. Open Receipts to fix it.")
+                    Ui.toast(c, "Receipts not uploaded: " + e.message)
                     return Result.NEEDS_SETUP
                 } catch (e: Exception) {
                     batch.info.setProperty("lastTry", (e.message ?: e.javaClass.simpleName).take(120))
@@ -109,7 +108,7 @@ object Outbox {
                 sent++
                 ReceiptWidget.refresh(c)
             }
-            if (sent > 0) Ui.toast(c, if (sent == 1) "Receipts sent" else "$sent batches of receipts sent")
+            if (sent > 0) Ui.toast(c, if (sent == 1) "Receipts uploaded to Drive" else "$sent batches of receipts uploaded to Drive")
             return Result.DONE
         } finally {
             sending.set(false)
@@ -121,58 +120,39 @@ object Outbox {
         ReceiptWidget.refresh(c)
     }
 
-    /** After the Gmail details are fixed, let held batches go again. */
+    /** After the Drive link is fixed, let held batches go again. */
     fun clearErrors(c: Context) {
         pending(c).forEach { it.info.remove("error"); it.save() }
     }
 
-    fun plusAddress(email: String): String {
-        val at = email.indexOf('@')
-        if (at <= 0) return email
-        val local = email.substring(0, at).substringBefore('+')
-        return local + "+receipts" + email.substring(at)
-    }
-
-    private fun sendBatch(user: String, pass: String, b: Batch) {
-        val photos = b.photos()
-        // Gmail takes up to 25 MB per email; split big batches.
-        val parts = mutableListOf<MutableList<File>>()
-        var size = 0L
-        for (f in photos) {
-            if (parts.isEmpty() || size + f.length() > MAX_PART_BYTES) { parts.add(mutableListOf()); size = 0 }
-            parts.last().add(f); size += f.length()
-        }
-        if (parts.isEmpty()) return
-        val done = b.info.getProperty("partsSent", "0").toInt()
-        for (i in done until parts.size) {
-            val partLabel = if (parts.size > 1) " (part ${i + 1} of ${parts.size})" else ""
-            Mailer.send(user, pass, plusAddress(user), subject(b) + partLabel, body(b, photos.size, i, parts.size), parts[i])
-            b.info.setProperty("partsSent", (i + 1).toString()); b.save()
-        }
-    }
-
-    fun subject(b: Batch): String {
+    /** One request per photo. Each photo is deleted from the phone only after Drive confirms it saved it. */
+    private fun uploadBatch(url: String, b: Batch) {
         val i = b.info
-        val bits = listOfNotNull(i.getProperty("category"), i.getProperty("note")?.take(60))
-        val n = b.count
-        val what = if (n == 1 || i.getProperty("oneReceipt") == "true") "1 receipt" else "$n receipts"
-        return "[Receipt-${b.tag}] " + (if (bits.isEmpty()) "" else bits.joinToString(" · ") + " · ") + what
-    }
-
-    private fun body(b: Batch, total: Int, part: Int, parts: Int): String {
-        val i = b.info
-        val taken = SimpleDateFormat("EEE d MMM yyyy, HH:mm", Locale.UK).format(Date(b.created))
+        val total = i.getProperty("total", b.count.toString()).toInt()
         val one = i.getProperty("oneReceipt") == "true"
-        return buildString {
-            append("Sent from the Receipts app on Marvin's phone. Please log these in the ledger.\n\n")
-            append("Type: ${b.tag}\n")
-            append("Category: ${i.getProperty("category") ?: "(not set, please decide)"}\n")
-            append("Note: ${i.getProperty("note") ?: "(none)"}\n")
-            append("Warranty: ${if (i.getProperty("warranty") == "true") "YES, keep this receipt" else "not flagged"}\n")
-            append("Photos: $total, ${if (one && total > 1) "all one long receipt" else "each photo is a separate receipt"}\n")
-            if (parts > 1) append("Email: part ${part + 1} of $parts\n")
-            append("Taken: $taken\n")
-            append("Batch: ${i.getProperty("id")}\n")
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.UK).format(Date(b.created))
+        val taken = SimpleDateFormat("EEE d MMM yyyy, HH:mm", Locale.UK).format(Date(b.created))
+        val label = listOfNotNull(i.getProperty("category"), i.getProperty("note")?.take(40))
+            .joinToString(" - ").replace(Regex("[\\\\/|\\[\\]]"), " ")
+        for (f in b.photos()) {
+            val n = f.name.substringAfter("receipt-").substringBefore(".").toIntOrNull() ?: 1
+            val ext = f.name.substringAfterLast('.')
+            val name = "${b.tag} $stamp" + (if (label.isBlank()) "" else " $label") +
+                " [b${i.getProperty("id")} ${if (one && total > 1) "page " else ""}$n of $total].$ext"
+            val req = JSONObject()
+                .put("tag", b.tag)
+                .put("category", i.getProperty("category") ?: "")
+                .put("note", i.getProperty("note") ?: "")
+                .put("warranty", i.getProperty("warranty") == "true")
+                .put("oneReceipt", one)
+                .put("batch", i.getProperty("id"))
+                .put("taken", taken)
+                .put("index", n)
+                .put("total", total)
+                .put("name", name.replace(Regex("\\s+"), " "))
+                .put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+            Uploader.post(url, req)
+            f.delete()
         }
     }
 
@@ -182,7 +162,7 @@ object Outbox {
         val o = JSONObject()
             .put("time", System.currentTimeMillis())
             .put("tag", b.tag)
-            .put("count", b.count)
+            .put("count", b.info.getProperty("total", "0").toInt())
             .put("category", b.info.getProperty("category") ?: "")
             .put("note", b.info.getProperty("note") ?: "")
         val out = JSONArray().put(o)
