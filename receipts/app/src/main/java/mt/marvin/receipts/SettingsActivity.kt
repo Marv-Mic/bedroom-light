@@ -1,27 +1,28 @@
 package mt.marvin.receipts
 
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 
-/** Opens from the app icon: Gmail setup, what's waiting/sent, and Check for update. */
+/** Opens from the app icon: Drive setup, what's waiting/sent, and Check for update. */
 class SettingsActivity : Activity() {
     private lateinit var status: LinearLayout
-    private lateinit var email: EditText
-    private lateinit var pass: EditText
+    private lateinit var driveStatus: TextView
     private lateinit var setupMsg: TextView
     private lateinit var updateBtn: TextView
     private var newer: Long? = null
@@ -37,7 +38,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(20), dp(24), dp(20), dp(32))
         }
         col.addView(Ui.text(c, "Receipts", 28f, bold = true))
-        col.addView(Ui.text(c, "Snap receipts and your accountant logs them from Gmail.", 14f, R.color.muted)
+        col.addView(Ui.text(c, "Snap receipts and your accountant logs them from Google Drive.", 14f, R.color.muted)
             .apply { setPadding(0, dp(4), 0, dp(16)) })
         col.addView(Ui.button(c, "Scan receipts", primary = true) {
             startActivity(Intent(c, ReviewActivity::class.java).setAction(ReviewActivity.ACTION_SCAN))
@@ -47,18 +48,15 @@ class SettingsActivity : Activity() {
         status = card()
         col.addView(status)
 
-        col.addView(Ui.label(c, "GMAIL"))
+        col.addView(Ui.label(c, "GOOGLE DRIVE"))
         val g = card()
-        g.addView(Ui.text(c, "Receipts are emailed from your Gmail to your own +receipts address. " +
-            "Use a Google app password (not your normal password). It stays on this phone.", 14f, R.color.muted))
-        email = field("Your Gmail address", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply { setText(p.getString("email", "")) }
-        pass = field("App password (16 letters)", InputType.TYPE_TEXT_VARIATION_PASSWORD).apply { setText(p.getString("password", "")) }
-        g.addView(email, fieldLp()); g.addView(pass, fieldLp())
+        driveStatus = Ui.text(c, "", 15f, bold = true)
+        g.addView(driveStatus)
+        g.addView(Ui.text(c, "Receipts upload to the Receipts folder in your Drive through a small script in your own Google account.", 14f, R.color.muted)
+            .apply { setPadding(0, dp(4), 0, 0) })
         val btns = Ui.row(c)
-        btns.addView(Ui.button(c, "Get app password") {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/apppasswords")))
-        }, Ui.lp(0, WRAP_CONTENT, 1f, dp(10)))
-        btns.addView(Ui.button(c, "Save & test", primary = true) { saveAndTest() }, Ui.lp(0, WRAP_CONTENT, 1f))
+        btns.addView(Ui.button(c, "Connect Google Drive", primary = true) { scanCode() }, Ui.lp(0, WRAP_CONTENT, 1f, dp(10)))
+        btns.addView(Ui.button(c, "Paste link") { pasteLink() }, Ui.lp(0, WRAP_CONTENT, 0.7f))
         g.addView(btns, Ui.lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
         setupMsg = Ui.text(c, "", 14f, R.color.muted).apply { setPadding(0, dp(10), 0, 0); visibility = View.GONE }
         g.addView(setupMsg)
@@ -78,6 +76,7 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         renderStatus()
+        renderDrive()
     }
 
     private fun card() = LinearLayout(this).apply {
@@ -85,18 +84,6 @@ class SettingsActivity : Activity() {
         background = Ui.round(this@SettingsActivity, R.color.card, 22)
         setPadding(dp(18), dp(16), dp(18), dp(16))
     }
-
-    private fun field(hintText: String, variation: Int) = EditText(this).apply {
-        hint = hintText
-        setHintTextColor(Ui.color(this@SettingsActivity, R.color.muted))
-        setTextColor(Ui.color(this@SettingsActivity, R.color.fg))
-        background = Ui.round(this@SettingsActivity, R.color.bg, 14)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        inputType = InputType.TYPE_CLASS_TEXT or variation
-        isSingleLine = true
-    }
-
-    private fun fieldLp() = Ui.lp(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) }
 
     private fun renderStatus() {
         val c = this
@@ -109,7 +96,7 @@ class SettingsActivity : Activity() {
             val held = waiting.any { it.error == "setup" }
             status.addView(Ui.text(c, "${waiting.size} batch${if (waiting.size == 1) "" else "es"} waiting to send", 15f, bold = true))
             status.addView(Ui.text(c,
-                if (held) "Held until your Gmail details below work."
+                if (held) "Held until Google Drive is connected below."
                 else "They go automatically as soon as you have internet.", 14f, R.color.muted))
             for (b in waiting) {
                 val why = b.info.getProperty("lastTry")?.let { "  ·  last try: $it" } ?: ""
@@ -131,24 +118,43 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun saveAndTest() {
-        val e = email.text.toString().trim()
-        val pw = pass.text.toString().replace(" ", "")
-        if (!e.contains("@") || pw.isEmpty()) { show("Enter your Gmail address and app password."); return }
-        Outbox.prefs(this).edit().putString("email", e).putString("password", pw).apply()
-        show("Sending a test email…")
+    private fun renderDrive() {
+        val url = Outbox.prefs(this).getString("driveUrl", "")!!
+        driveStatus.text = if (url.isBlank()) "Not connected yet" else "Connected"
+    }
+
+    /** Scans the code shown on the script's setup page. */
+    private fun scanCode() {
+        GmsBarcodeScanning.getClient(this,
+            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+            .startScan()
+            .addOnSuccessListener { code -> connect(code.rawValue ?: "") }
+            .addOnFailureListener { show("Couldn't open the code scanner: ${it.message}. Use Paste link instead.") }
+    }
+
+    private fun pasteLink() {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip
+        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+        connect(text)
+    }
+
+    private fun connect(raw: String) {
+        val url = raw.trim()
+        if (!url.startsWith("https://script.google.com/") || !url.contains("/exec")) {
+            show("That isn't the Receipts script link. It starts with https://script.google.com/ and ends with /exec.")
+            return
+        }
+        show("Checking the link…")
         thread {
             val msg = try {
-                Mailer.send(e, pw, Outbox.plusAddress(e), "[Receipts app] Test",
-                    "This is a test from the Receipts app. It isn't a receipt; nothing to log.", emptyList())
+                Uploader.post(url, JSONObject().put("ping", true))
+                Outbox.prefs(this).edit().putString("driveUrl", url).apply()
                 Outbox.clearErrors(this); Outbox.kick(this)
-                "Works. A test email went to ${Outbox.plusAddress(e)}."
-            } catch (x: Mailer.AuthError) {
-                "Gmail refused it. Check the address and make a new app password."
+                "Connected. Receipts will upload to Drive."
             } catch (x: Exception) {
-                "Couldn't reach Gmail: ${x.message}. Saved anyway; it'll retry."
+                "That link didn't work: ${x.message}"
             }
-            runOnUiThread { show(msg); renderStatus() }
+            runOnUiThread { show(msg); renderDrive(); renderStatus() }
         }
     }
 

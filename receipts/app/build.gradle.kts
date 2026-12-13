@@ -49,6 +49,8 @@ android {
 dependencies {
     // Google's receipt/document scanner: multi-shot, auto-crop and straighten. Runs inside Google Play services.
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // Scans the setup code shown by the Drive script.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // Only used to hand the camera a file when the scanner isn't available.
     implementation("androidx.core:core:1.13.1")
 }

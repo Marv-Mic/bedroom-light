@@ -291,7 +291,7 @@ class ReviewActivity : Activity() {
         else if (items.isEmpty() && busy == 0) finish()
     }
 
-    /** Shrinks each photo to a clear but small JPEG (about 300-600 KB) so Gmail storage lasts. */
+    /** Shrinks each photo to a clear but small JPEG (about 300-600 KB) so Drive storage lasts. */
     private fun importUris(uris: List<Uri>) {
         busy++
         render()
@@ -330,13 +330,13 @@ class ReviewActivity : Activity() {
         val files = items.toList()
         val p = Outbox.prefs(this)
         p.edit().putString("lastTag", tag).apply()
-        val hasAccount = !p.getString("email", "").isNullOrBlank() && !p.getString("password", "").isNullOrBlank()
+        val hasAccount = !p.getString("driveUrl", "").isNullOrBlank()
         val t = tag; val cat = category; val n = note.text.toString()
         val one = oneBox.isChecked && files.size > 1
         val warranty = t == "Personal" && warrantyBox.isChecked
         Outbox.add(applicationContext, files, t, cat, n, one, warranty)
         items.clear()
-        Ui.toast(this, if (hasAccount) "Sending to your accountant…" else "Saved. Add your Gmail in Receipts settings to send it.")
+        Ui.toast(this, if (hasAccount) "Uploading to Drive…" else "Saved. Connect Google Drive in Receipts to upload it.")
         if (!hasAccount) startActivity(Intent(this, SettingsActivity::class.java))
         finish()
     }

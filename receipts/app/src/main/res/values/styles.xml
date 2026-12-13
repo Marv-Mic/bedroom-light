@@ -10,5 +10,5 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
-    <string name="widget_desc">Tap to scan receipts and send them to your accountant.</string>
+    <string name="widget_desc">Tap to scan receipts and upload them to Drive for your accountant.</string>
 </resources>
