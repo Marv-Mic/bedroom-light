@@ -1,0 +1,38 @@
+name: Build dashcam app
+
+on:
+  push:
+    branches: [main]
+    paths: ["dashcam/**", ".github/workflows/dashcam.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Build APK
+        working-directory: dashcam
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Publish as the "dashcam-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dashcam/app/build/outputs/apk/release/app-release.apk dashcam.apk
+          echo "${{ github.run_number }}" > version.txt
+          gh release delete dashcam-latest -y --cleanup-tag || true
+          gh release create dashcam-latest dashcam.apk version.txt \
+            --title "Dashcam app (build ${{ github.run_number }})" \
+            --notes "Download dashcam.apk on your phone and open it to install or update."
