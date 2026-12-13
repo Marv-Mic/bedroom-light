@@ -72,6 +72,7 @@ class SettingsActivity : Activity() {
         col.addView(a)
 
         setContentView(ScrollView(c).apply { addView(col) })
+        update() // one quick check when you open the app; never in the background
     }
 
     override fun onResume() {
