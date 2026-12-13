@@ -6,3 +6,7 @@ receipts/.gradle/
 receipts/build/
 receipts/app/build/
 receipts/local.properties
+dashcam/.gradle/
+dashcam/build/
+dashcam/app/build/
+dashcam/local.properties
