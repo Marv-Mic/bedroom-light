@@ -13,6 +13,10 @@ import android.net.NetworkRequest
 import android.os.Build
 import org.json.JSONObject
 import java.net.InetSocketAddress
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Switches the light on for 10 minutes when the phone gets home.
@@ -35,8 +39,35 @@ object Home {
 
     private fun prefs(c: Context) = c.getSharedPreferences("home", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("on", false)
-    fun white(c: Context) = prefs(c).getBoolean("white", true)
-    fun setWhite(c: Context, w: Boolean) = prefs(c).edit().putBoolean("white", w).apply()
+
+    /** What the light does on arrival: White 100% by day and Warm 50% by night unless changed. */
+    fun look(c: Context, night: Boolean): LightState {
+        val k = if (night) "night" else "day"
+        val white = prefs(c).getBoolean(k + "White", !night)
+        return LightState(true, prefs(c).getInt(k + "Level", if (night) 50 else 100), if (white) 6500 else 2700)
+    }
+
+    fun setLook(c: Context, night: Boolean, white: Boolean, level: Int) {
+        val k = if (night) "night" else "day"
+        prefs(c).edit().putBoolean(k + "White", white).putInt(k + "Level", level.coerceIn(1, 100)).apply()
+    }
+
+    /** True between sunset and sunrise in Malta. Worked out from the clock; the phone's location isn't used. */
+    fun isNight(ms: Long): Boolean {
+        val lat = Math.toRadians(35.9)
+        val lon = 14.4
+        val d = ms / 86_400_000.0 - 10957.5 // days since 1 Jan 2000, 12:00 UTC
+        val g = Math.toRadians(357.529 + 0.98560028 * d)
+        val q = 280.459 + 0.98564736 * d
+        val l = Math.toRadians(q + 1.915 * sin(g) + 0.020 * sin(2 * g))
+        val e = Math.toRadians(23.439 - 0.00000036 * d)
+        val ra = atan2(cos(e) * sin(l), cos(l))
+        val dec = asin(sin(e) * sin(l))
+        val hour = Math.toRadians(280.46062 + 360.98564737 * d + lon) - ra
+        val height = asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(hour))
+        return Math.toDegrees(height) < -0.833
+    }
+
     /** When this arrival was first noticed; 0 while away. */
     fun arrivedAt(c: Context) = prefs(c).getLong("arrivedAt", 0)
     fun setArrivedAt(c: Context, t: Long) = prefs(c).edit().putLong("arrivedAt", t).apply()
@@ -195,9 +226,9 @@ class HomeJob : JobService() {
                 System.currentTimeMillis() - arrived > Home.MAX_LATE_MS -> Light.log(this, "Home, but the cloud answered too late: light left alone")
                 info.state.on -> Light.log(this, "Home: light already on, left alone")
                 else -> {
-                    val s = if (Home.white(this)) LightState(true, 100, 6500) else LightState(true, 1, 2700)
+                    val s = Home.look(this, Home.isNight(System.currentTimeMillis()))
                     Light.setFor(this, s, Home.SECONDS)
-                    Light.log(this, "Home: light on for 10 minutes")
+                    Light.log(this, "Home: light on at ${s.brightness}%, ${s.ct}K for 10 minutes")
                     Home.arm(this, Home.JOB_REFRESH)
                 }
             }

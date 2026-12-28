@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 
@@ -107,31 +108,13 @@ class SettingsActivity : Activity() {
 
     }
 
-    /** "Light on when I get home": on/off switch plus warm or white. */
+    /** "Light on when I get home": on/off switch plus what it does by day and by night. */
     private fun homeSection(col: LinearLayout) {
         val status = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
         val sw = Switch(this).apply {
             text = "Light on when I get home"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.icon_fg)); isChecked = Home.enabled(context)
         }
-        val row = LinearLayout(this)
-        val warm = button("Warm 1%", 0, 0)
-        val white = button("White 100%", 0, 0)
-        fun paint() {
-            for ((v, on) in listOf(warm to !Home.white(this), white to Home.white(this))) {
-                v.setTextColor(getColor(if (on) R.color.icon_bg else R.color.icon_fg))
-                v.background = GradientDrawable().apply {
-                    setColor(getColor(if (on) R.color.icon_fg else R.color.icon_bg)); cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), getColor(R.color.muted))
-                }
-            }
-        }
-        warm.setOnClickListener { Home.setWhite(this, false); paint() }
-        white.setOnClickListener { Home.setWhite(this, true); paint() }
-        paint()
-        row.addView(warm, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
-        row.addView(white, LinearLayout.LayoutParams(0, dp(46), 1f))
-
         fun show() { status.text = if (Home.enabled(this)) Home.summary(this) else "Switches off by itself after 10 minutes." }
         show()
         sw.setOnCheckedChangeListener { _, on ->
@@ -149,8 +132,33 @@ class SettingsActivity : Activity() {
             }.start()
         }
         col.addView(sw, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
-        col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+        lookRow(col, "Day", false)
+        lookRow(col, "Night (sunset to sunrise)", true)
         col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
+    /** Brightness slider with a button that flips between white and warm. */
+    private fun lookRow(col: LinearLayout, name: String, night: Boolean) {
+        val label = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.icon_fg)) }
+        val colour = button("", getColor(R.color.icon_fg), getColor(R.color.icon_bg))
+        val bar = SeekBar(this).apply { max = 99; progress = Home.look(context, night).brightness - 1 }
+        fun isWhite() = Home.look(this, night).ct >= 4000
+        fun paint() {
+            colour.text = if (isWhite()) "White" else "Warm"
+            label.text = "$name: ${colour.text} ${bar.progress + 1}%"
+        }
+        colour.setOnClickListener { Home.setLook(this, night, !isWhite(), bar.progress + 1); paint() }
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) = paint()
+            override fun onStartTrackingTouch(b: SeekBar) {}
+            override fun onStopTrackingTouch(b: SeekBar) = Home.setLook(this@SettingsActivity, night, isWhite(), b.progress + 1)
+        })
+        paint()
+        val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        row.addView(bar, LinearLayout.LayoutParams(0, dp(48), 1f))
+        row.addView(colour, LinearLayout.LayoutParams(dp(84), dp(42)))
+        col.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+        col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     private var logView: TextView? = null
