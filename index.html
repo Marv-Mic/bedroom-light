@@ -208,7 +208,10 @@ function openSet(){ $('k').value = store.get('k'); $('srv').value = store.get('s
 $('gear').addEventListener('click', openSet);
 $('close').addEventListener('click', () => $('set').classList.remove('open'));
 $('save').addEventListener('click', () => {
-  store.set('k', $('k').value.trim()); store.set('srv', $('srv').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,''));
+  const srv = $('srv').value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'') || DEF.srv;
+  // The key only ever goes to Shelly's own servers.
+  if (!/^[a-z0-9-]+\.shelly\.cloud$/.test(srv)) { $('srv').value = ''; $('srv').placeholder = 'Must end in .shelly.cloud'; return; }
+  store.set('k', $('k').value.trim()); store.set('srv', srv);
   store.set('dev', $('dev').value.trim()); $('set').classList.remove('open'); refresh();
 });
 

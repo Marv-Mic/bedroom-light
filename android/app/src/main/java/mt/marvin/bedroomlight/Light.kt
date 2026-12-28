@@ -11,6 +11,9 @@ import kotlin.math.roundToInt
 
 data class LightState(val on: Boolean, val brightness: Int, val ct: Int)
 
+/** What the cloud says about the bulb, including where it sits on the home network. */
+data class BulbInfo(val state: LightState, val online: Boolean, val ip: String, val ssid: String)
+
 /** Talks to the Shelly cloud and keeps the last known bulb state. */
 object Light {
     const val DEFAULT_SERVER = "shelly-292-eu.shelly.cloud"
@@ -24,25 +27,37 @@ object Light {
     fun server(c: Context) = prefs(c).getString("srv", DEFAULT_SERVER) ?: DEFAULT_SERVER
     fun device(c: Context) = prefs(c).getString("dev", DEFAULT_DEVICE) ?: DEFAULT_DEVICE
 
-    fun saveSettings(c: Context, key: String, srv: String, dev: String) {
-        val cleanSrv = srv.trim().removePrefix("https://").removePrefix("http://").substringBefore('/')
+    // The cloud key only ever goes to Shelly's own servers, whatever ends up in the Server box.
+    private val SHELLY_HOST = Regex("^[a-z0-9-]+\\.shelly\\.cloud$")
+    fun isShellyServer(s: String) = SHELLY_HOST.matches(s)
+
+    /** False (and nothing saved) if the server isn't a Shelly one. */
+    fun saveSettings(c: Context, key: String, srv: String, dev: String): Boolean {
+        val cleanSrv = srv.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/')
+        if (cleanSrv.isNotEmpty() && !isShellyServer(cleanSrv)) return false
         prefs(c).edit()
             .putString("key", key.trim())
             .putString("srv", cleanSrv.ifEmpty { DEFAULT_SERVER })
             .putString("dev", dev.trim().ifEmpty { DEFAULT_DEVICE })
             .apply()
+        return true
     }
 
     fun cached(c: Context): LightState {
         val p = prefs(c)
-        return LightState(p.getBoolean("on", false), p.getInt("br", 50), p.getInt("ct", 4000))
+        // Once the bulb's own timer has run out, the light is off even if nobody has asked it yet.
+        val offAt = p.getLong("offAt", 0)
+        val timedOut = offAt > 0 && System.currentTimeMillis() >= offAt
+        return LightState(p.getBoolean("on", false) && !timedOut, p.getInt("br", 50), p.getInt("ct", 4000))
     }
 
     fun cacheAge(c: Context) = System.currentTimeMillis() - prefs(c).getLong("stamp", 0)
 
-    fun store(c: Context, s: LightState) {
+    /** [offAt] is when the bulb's own timer switches it off, or 0 if no timer is running. */
+    fun store(c: Context, s: LightState, offAt: Long = 0) {
         prefs(c).edit()
             .putBoolean("on", s.on).putInt("br", s.brightness).putInt("ct", s.ct)
+            .putLong("offAt", offAt)
             .putLong("stamp", System.currentTimeMillis())
             .apply()
     }
@@ -82,10 +97,13 @@ object Light {
     }
 
     private fun request(c: Context, path: String, body: JSONObject): String {
-        val url = URL("https://${server(c)}/v2/devices/api/$path?auth_key=" + URLEncoder.encode(key(c), "UTF-8"))
+        val host = server(c)
+        if (!isShellyServer(host)) throw Exception("Server isn't a Shelly address")
+        val url = URL("https://$host/v2/devices/api/$path?auth_key=" + URLEncoder.encode(key(c), "UTF-8"))
         val con = url.openConnection() as HttpURLConnection
         try {
             con.requestMethod = "POST"
+            con.instanceFollowRedirects = false
             con.connectTimeout = 8000
             con.readTimeout = 8000
             con.doOutput = true
@@ -115,7 +133,9 @@ object Light {
 
     fun logText(c: Context) = prefs(c).getString("log", "") ?: ""
 
-    fun fetch(c: Context): LightState {
+    fun fetch(c: Context): LightState = info(c).state
+
+    fun info(c: Context): BulbInfo {
         val body = JSONObject()
             .put("ids", JSONArray().put(device(c)))
             .put("select", JSONArray().put("status"))
@@ -147,15 +167,25 @@ object Light {
             else -> 4000
         }
         val s = LightState(on, br, ct)
-        store(c, s)
-        return s
+        val started = cc.optLong("timer_started_at", 0)
+        val secs = cc.optLong("timer_duration", 0)
+        store(c, s, if (on && started > 0 && secs > 0) (started + secs) * 1000 else 0)
+        val wifi = st.optJSONObject("wifi") ?: JSONObject()
+        val online = when (val o = d.opt("online")) { is Boolean -> o; is Number -> o.toInt() != 0; else -> true }
+        return BulbInfo(s, online, wifi.optString("sta_ip", ""), wifi.optString("ssid", ""))
     }
 
     /** Saves the new state straight away (so the widget updates instantly), then sends it. */
-    fun set(c: Context, s: LightState) {
-        store(c, s)
+    fun set(c: Context, s: LightState) = send(c, s, 0)
+
+    /** Switches on; the bulb itself switches off again after [seconds], whatever the phone is doing. */
+    fun setFor(c: Context, s: LightState, seconds: Int) = send(c, s, seconds)
+
+    private fun send(c: Context, s: LightState, seconds: Int) {
+        store(c, s, if (seconds > 0) System.currentTimeMillis() + seconds * 1000L else 0)
         val b = JSONObject().put("id", device(c)).put("channel", 0).put("on", s.on)
         if (s.on) b.put("brightness", s.brightness).put("temperature", s.ct)
+        if (seconds > 0) b.put("toggle_after", seconds)
         post(c, "set/light", b)
     }
 
