@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 /** One-time setup: paste the Shelly cloud key. */
@@ -64,7 +65,10 @@ class SettingsActivity : Activity() {
         col.addView(msg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
 
         save.setOnClickListener {
-            Light.saveSettings(this, key.text.toString(), srv.text.toString(), dev.text.toString())
+            if (!Light.saveSettings(this, key.text.toString(), srv.text.toString(), dev.text.toString())) {
+                msg.text = "The server must end in .shelly.cloud. Nothing was saved."
+                return@setOnClickListener
+            }
             msg.text = "Testing…"
             Thread {
                 val text = try {
@@ -77,6 +81,8 @@ class SettingsActivity : Activity() {
                 runOnUiThread { msg.text = text; logView?.text = Light.logText(this) }
             }.start()
         }
+
+        homeSection(col)
 
         // Updates
         val upd = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
@@ -101,10 +107,57 @@ class SettingsActivity : Activity() {
 
     }
 
+    /** "Light on when I get home": on/off switch plus warm or white. */
+    private fun homeSection(col: LinearLayout) {
+        val status = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
+        val sw = Switch(this).apply {
+            text = "Light on when I get home"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.icon_fg)); isChecked = Home.enabled(context)
+        }
+        val row = LinearLayout(this)
+        val warm = button("Warm 1%", 0, 0)
+        val white = button("White 100%", 0, 0)
+        fun paint() {
+            for ((v, on) in listOf(warm to !Home.white(this), white to Home.white(this))) {
+                v.setTextColor(getColor(if (on) R.color.icon_bg else R.color.icon_fg))
+                v.background = GradientDrawable().apply {
+                    setColor(getColor(if (on) R.color.icon_fg else R.color.icon_bg)); cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), getColor(R.color.muted))
+                }
+            }
+        }
+        warm.setOnClickListener { Home.setWhite(this, false); paint() }
+        white.setOnClickListener { Home.setWhite(this, true); paint() }
+        paint()
+        row.addView(warm, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
+        row.addView(white, LinearLayout.LayoutParams(0, dp(46), 1f))
+
+        fun show() { status.text = if (Home.enabled(this)) Home.summary(this) else "Switches off by itself after 10 minutes." }
+        show()
+        sw.setOnCheckedChangeListener { _, on ->
+            if (!on) { Home.disable(this); show(); return@setOnCheckedChangeListener }
+            status.text = "Looking for your bulb on this Wi-Fi…"
+            sw.isEnabled = false
+            Thread {
+                val error = try { Home.enable(this); null } catch (e: Exception) { e.message ?: "Couldn't reach the bulb" }
+                runOnUiThread {
+                    sw.isEnabled = true
+                    if (error != null) sw.isChecked = false // runs the listener, which resets the text
+                    if (error != null) status.text = error else show()
+                    logView?.text = Light.logText(this)
+                }
+            }.start()
+        }
+        col.addView(sw, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
+        col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+        col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
     private var logView: TextView? = null
 
     override fun onResume() {
         super.onResume()
+        Home.ensureArmed(this)
         logView?.text = Light.logText(this).ifEmpty { "Nothing yet." }
     }
 
