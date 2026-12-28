@@ -135,6 +135,28 @@ class SettingsActivity : Activity() {
         lookRow(col, "Day", false)
         lookRow(col, "Night (sunset to sunrise)", true)
         col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        val test = button("Test now", getColor(R.color.icon_bg), getColor(R.color.icon_fg))
+        test.setOnClickListener {
+            if (!Home.enabled(this)) { status.text = "Switch this on first, then test."; return@setOnClickListener }
+            test.isEnabled = false
+            status.text = "Testing…"
+            Thread {
+                val result = Home.test(this)
+                runOnUiThread {
+                    test.isEnabled = true
+                    status.text = "$result\n\nTo test the whole thing, switch Wi-Fi off, wait until the history below says " +
+                        "\"on mobile data\", then switch it back on. For the next 15 minutes there's no need to stay away."
+                    showHistory()
+                }
+            }.start()
+        }
+        col.addView(test, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { topMargin = dp(12) })
+        homeView = TextView(this).apply {
+            textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(getColor(R.color.muted)); setTextIsSelectable(true)
+        }
+        col.addView(homeView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+        showHistory()
     }
 
     /** Brightness slider with a button that flips between white and warm. */
@@ -161,11 +183,26 @@ class SettingsActivity : Activity() {
         col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    private var homeView: TextView? = null
+    private fun showHistory() { homeView?.text = Home.history(this).ifEmpty { "No comings or goings seen yet." } }
+
+    // Keeps the history current while this screen is open.
+    private val prefsChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+        if (k == "history") runOnUiThread { showHistory() }
+    }
+
+    override fun onPause() {
+        getSharedPreferences("home", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefsChanged)
+        super.onPause()
+    }
+
     private var logView: TextView? = null
 
     override fun onResume() {
         super.onResume()
         Home.ensureArmed(this)
+        getSharedPreferences("home", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsChanged)
+        showHistory()
         logView?.text = Light.logText(this).ifEmpty { "Nothing yet." }
     }
 

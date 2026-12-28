@@ -32,7 +32,7 @@ object Home {
     const val JOB_REFRESH = 3
 
     // Shorter gaps are Wi-Fi hiccups, not somebody coming home.
-    const val MIN_AWAY_MS = 10 * 60_000L
+    const val MIN_AWAY_MS = 5 * 60_000L
 
     // If the cloud can't be reached for this long after getting home, don't surprise anyone with a late light.
     const val MAX_LATE_MS = 5 * 60_000L
@@ -77,7 +77,8 @@ object Home {
     fun summary(c: Context): String {
         val name = prefs(c).getString("name", "") ?: ""
         return "On. Home is " + (if (name.isEmpty()) "your bulb's Wi-Fi" else "\"$name\"") +
-            ". The light comes on when you've been away for 10 minutes or more, and goes off after 10 minutes."
+            ". The light comes on when you've been away for 5 minutes or more, and goes off after 10 minutes." +
+            (if (mobileDataOff(c)) "\n\nMobile data is off on this phone, so the app can't notice when you leave. Switch it on." else "")
     }
 
     /** Call while on the home Wi-Fi, off the main thread. Throws with a readable message if home can't be confirmed. */
@@ -130,6 +131,84 @@ object Home {
         // Expedited: runs straight away even if the phone is dozing in a pocket.
         if (Build.VERSION.SDK_INT >= 31) b.setExpedited(true)
         return b.setPersisted(true).setBackoffCriteria(10_000, JobInfo.BACKOFF_POLICY_LINEAR).build()
+    }
+
+    // For 15 minutes after "Test now", the away time and "already on" rules are skipped.
+    const val TEST_MS = 15 * 60_000L
+    fun testing(c: Context) = System.currentTimeMillis() < prefs(c).getLong("testUntil", 0)
+
+    /** The "Test now" button: does exactly what getting home does. Off the main thread; returns what happened. */
+    fun test(c: Context): String {
+        prefs(c).edit().putLong("testUntil", System.currentTimeMillis() + TEST_MS).apply()
+        ensureArmed(c)
+        note(c, "Test now pressed")
+        val net = wifi(c)
+        if (net == null) note(c, "Test: not on Wi-Fi") else {
+            setArrivedAt(c, System.currentTimeMillis())
+            try {
+                if (arrive(c, net)) note(c, "Test: the bulb doesn't answer on this Wi-Fi")
+            } catch (e: Exception) { note(c, "Test failed: " + (e.message ?: "no connection")) }
+            LightWidget.renderAll(c)
+        }
+        return history(c).lineSequence().first()
+    }
+
+    /**
+     * On some Wi-Fi: if it's home and the rules allow it, switches the light on.
+     * Returns true if the bulb hasn't answered yet and it's worth trying again shortly.
+     */
+    fun arrive(c: Context, net: Network): Boolean {
+        val arrived = arrivedAt(c)
+        val late = System.currentTimeMillis() - arrived > MAX_LATE_MS
+        val info = Light.info(c)
+        if (!info.online) {
+            note(c, "The bulb is offline, nothing done")
+            setLeftAt(c, 0)
+            return false
+        }
+        if (!bulbIsHere(c, net, info.ip)) {
+            // Just after joining, the bulb can take a moment to answer, so don't give up on the first try.
+            if (System.currentTimeMillis() - arrived < 60_000) return true
+            note(c, "The bulb isn't on this Wi-Fi, so not home")
+            return false
+        }
+        val left = leftAt(c)
+        val away = if (left > 0) arrived - left else 0
+        when {
+            !testing(c) && away < MIN_AWAY_MS -> note(c, "Home, but away only ${away / 60_000} min: light left alone")
+            late -> note(c, "Home, but the cloud answered too late: light left alone")
+            !testing(c) && info.state.on -> note(c, "Home, light already on: left alone")
+            else -> {
+                val s = look(c, isNight(System.currentTimeMillis()))
+                Light.setFor(c, s, SECONDS)
+                note(c, "Home: light on at ${s.brightness}% for 10 minutes")
+                arm(c, JOB_REFRESH)
+            }
+        }
+        setLeftAt(c, 0)
+        return false
+    }
+
+    fun newConnection(c: Context, net: Network): Boolean {
+        val same = prefs(c).getLong("net", 0) == net.networkHandle
+        if (!same) prefs(c).edit().putLong("net", net.networkHandle).apply()
+        return !same
+    }
+
+    /** Leaving is noticed when mobile data takes over, so it has to be on. */
+    fun mobileDataOff(c: Context) = try {
+        !c.getSystemService(android.telephony.TelephonyManager::class.java).isDataEnabled
+    } catch (_: Exception) { false }
+
+    /** Short history of what the app saw and decided, newest first, shown in settings. */
+    fun history(c: Context) = prefs(c).getString("history", "") ?: ""
+
+    @Synchronized
+    fun note(c: Context, line: String) {
+        val t = java.text.SimpleDateFormat("EEE HH:mm:ss", java.util.Locale.UK).format(java.util.Date())
+        if (history(c).lineSequence().first().substringAfter("  ") == line) return // don't fill up with repeats
+        val lines = listOf("$t  $line") + history(c).lines().filter { it.isNotBlank() }
+        prefs(c).edit().putString("history", lines.take(20).joinToString("\n")).apply()
     }
 
     fun wifi(c: Context): Network? {
@@ -191,6 +270,7 @@ class HomeJob : JobService() {
             } catch (e: Exception) {
                 // Cloud not reachable yet (Wi-Fi only just joined): have another go shortly.
                 retry = p.jobId == Home.JOB_ARRIVE && Home.enabled(this)
+                if (retry) Home.note(this, "Cloud not reached (${e.message ?: e.javaClass.simpleName}), trying again")
                 if (p.jobId == Home.JOB_REFRESH) LightWidget.renderAll(this)
             }
             jobFinished(p, retry)
@@ -206,6 +286,7 @@ class HomeJob : JobService() {
         // Keep the first time if we've only passed through some other Wi-Fi since leaving.
         if (Home.leftAt(this) == 0L) Home.setLeftAt(this, System.currentTimeMillis())
         Home.setArrivedAt(this, 0)
+        Home.note(this, "Off Wi-Fi, on mobile data")
         Home.arm(this, Home.JOB_ARRIVE)
     }
 
@@ -213,27 +294,13 @@ class HomeJob : JobService() {
     private fun arrived(): Boolean {
         if (!Home.enabled(this)) return false
         val net = Home.wifi(this) ?: return true
-        if (Home.arrivedAt(this) == 0L) Home.setArrivedAt(this, System.currentTimeMillis())
-        val arrived = Home.arrivedAt(this)
-        val info = Light.info(this)
-        if (!info.online) {
-            Light.log(this, "Wi-Fi joined, but the bulb is offline")
-            Home.setLeftAt(this, 0)
-        } else if (Home.bulbIsHere(this, net, info.ip)) {
-            val away = arrived - Home.leftAt(this)
-            when {
-                away < Home.MIN_AWAY_MS -> Light.log(this, "Home again after ${away / 60_000} min: too short, light left alone")
-                System.currentTimeMillis() - arrived > Home.MAX_LATE_MS -> Light.log(this, "Home, but the cloud answered too late: light left alone")
-                info.state.on -> Light.log(this, "Home: light already on, left alone")
-                else -> {
-                    val s = Home.look(this, Home.isNight(System.currentTimeMillis()))
-                    Light.setFor(this, s, Home.SECONDS)
-                    Light.log(this, "Home: light on at ${s.brightness}%, ${s.ct}K for 10 minutes")
-                    Home.arm(this, Home.JOB_REFRESH)
-                }
-            }
-            Home.setLeftAt(this, 0)
+        // A different connection than last time is a new arrival, even if the last one was never finished.
+        if (Home.newConnection(this, net) || Home.arrivedAt(this) == 0L) {
+            Home.setArrivedAt(this, System.currentTimeMillis())
+            Home.note(this, "On Wi-Fi, checking if it's home")
         }
+        val again = Home.arrive(this, net)
+        if (again) return true
         LightWidget.renderAll(this)
         Home.arm(this, Home.JOB_LEAVE)
         return false
