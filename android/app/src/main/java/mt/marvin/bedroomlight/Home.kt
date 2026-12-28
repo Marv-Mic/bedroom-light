@@ -6,14 +6,19 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import org.json.JSONObject
 import java.net.InetSocketAddress
+import java.util.Calendar
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -190,6 +195,7 @@ object Home {
         when {
             !testing(c) && away < MIN_AWAY_MS -> note(c, "Home, but away only ${away / 60_000} min: light left alone")
             late -> note(c, "Home, but the cloud answered too late: light left alone")
+            !testing(c) && resting(c) -> note(c, "Wi-Fi is back, but the phone was resting: an outage, light left alone")
             !testing(c) && info.state.on -> note(c, "Home, light already on: left alone")
             else -> {
                 val s = look(c, isNight(System.currentTimeMillis()))
@@ -200,6 +206,18 @@ object Home {
         }
         setLeftAt(c, 0)
         return false
+    }
+
+    /**
+     * True if the phone has clearly not just been carried home: it's charging between midnight and 7,
+     * or it has been lying still long enough for Android's deep sleep. Keeps a router outage at night
+     * from switching the light on.
+     */
+    fun resting(c: Context): Boolean {
+        if (c.getSystemService(PowerManager::class.java).isDeviceIdleMode) return true
+        val battery = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        return plugged && Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 7
     }
 
     fun newConnection(c: Context, net: Network): Boolean {
