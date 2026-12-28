@@ -108,7 +108,7 @@ class SettingsActivity : Activity() {
 
     }
 
-    /** "Light on when I get home": on/off switch plus what it does by day and by night. */
+    /** "Light on when I get home": on/off switch plus what it does by day, evening and night. */
     private fun homeSection(col: LinearLayout) {
         val status = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)) }
         val sw = Switch(this).apply {
@@ -132,8 +132,7 @@ class SettingsActivity : Activity() {
             }.start()
         }
         col.addView(sw, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
-        lookRow(col, "Day", false)
-        lookRow(col, "Night (sunset to sunrise)", true)
+        for (p in Home.Part.values()) lookRow(col, p)
         col.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val test = button("Test now", getColor(R.color.icon_bg), getColor(R.color.icon_fg))
@@ -160,20 +159,20 @@ class SettingsActivity : Activity() {
     }
 
     /** Brightness slider with a button that flips between white and warm. */
-    private fun lookRow(col: LinearLayout, name: String, night: Boolean) {
+    private fun lookRow(col: LinearLayout, part: Home.Part) {
         val label = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.icon_fg)) }
         val colour = button("", getColor(R.color.icon_fg), getColor(R.color.icon_bg))
-        val bar = SeekBar(this).apply { max = 99; progress = Home.look(context, night).brightness - 1 }
-        fun isWhite() = Home.look(this, night).ct >= 4000
+        val bar = SeekBar(this).apply { max = 99; progress = Home.look(context, part).brightness - 1 }
+        fun isWhite() = Home.look(this, part).ct >= 4000
         fun paint() {
             colour.text = if (isWhite()) "White" else "Warm"
-            label.text = "$name: ${colour.text} ${bar.progress + 1}%"
+            label.text = "${part.label}: ${colour.text} ${bar.progress + 1}%"
         }
-        colour.setOnClickListener { Home.setLook(this, night, !isWhite(), bar.progress + 1); paint() }
+        colour.setOnClickListener { Home.setLook(this, part, !isWhite(), bar.progress + 1); paint() }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) = paint()
             override fun onStartTrackingTouch(b: SeekBar) {}
-            override fun onStopTrackingTouch(b: SeekBar) = Home.setLook(this@SettingsActivity, night, isWhite(), b.progress + 1)
+            override fun onStopTrackingTouch(b: SeekBar) = Home.setLook(this@SettingsActivity, part, isWhite(), b.progress + 1)
         })
         paint()
         val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
