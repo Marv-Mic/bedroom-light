@@ -6,13 +6,10 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -87,7 +84,7 @@ object Home {
     fun summary(c: Context): String {
         val name = prefs(c).getString("name", "") ?: ""
         return "On. Home is " + (if (name.isEmpty()) "your bulb's Wi-Fi" else "\"$name\"") +
-            ". The light comes on when you've been away for about 20 minutes or more, often sooner, and goes off after 10 minutes."
+            ". The light comes on when you've been away for about 20 minutes or more, often sooner, and goes off after 10 minutes. It never comes on by itself between 23:00 and 7:00."
     }
 
     /** Call while on the home Wi-Fi, off the main thread. Throws with a readable message if home can't be confirmed. */
@@ -195,6 +192,7 @@ object Home {
         when {
             !testing(c) && away < MIN_AWAY_MS -> note(c, "Home, but away only ${away / 60_000} min: light left alone")
             late -> note(c, "Home, but the cloud answered too late: light left alone")
+            !testing(c) && quietHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) -> note(c, "Home, but it's between 23:00 and 7:00: light left alone")
             !testing(c) && resting(c) -> note(c, "Wi-Fi is back, but the phone was resting: an outage, light left alone")
             !testing(c) && info.state.on -> note(c, "Home, light already on: left alone")
             else -> {
@@ -208,17 +206,11 @@ object Home {
         return false
     }
 
-    /**
-     * True if the phone has clearly not just been carried home: it's charging between midnight and 7,
-     * or it has been lying still long enough for Android's deep sleep. Keeps a router outage at night
-     * from switching the light on.
-     */
-    fun resting(c: Context): Boolean {
-        if (c.getSystemService(PowerManager::class.java).isDeviceIdleMode) return true
-        val battery = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        return plugged && Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 7
-    }
+    /** The light never comes on by itself between 23:00 and 7:00, so an outage can't wake anyone. */
+    fun quietHour(hour: Int) = hour >= 23 || hour < 7
+
+    /** Lying still long enough for Android's deep sleep: not just carried home. */
+    fun resting(c: Context) = c.getSystemService(PowerManager::class.java).isDeviceIdleMode
 
     fun newConnection(c: Context, net: Network): Boolean {
         val same = prefs(c).getLong("net", 0) == net.networkHandle
