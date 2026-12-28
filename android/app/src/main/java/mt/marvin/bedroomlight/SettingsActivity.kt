@@ -146,7 +146,7 @@ class SettingsActivity : Activity() {
                 runOnUiThread {
                     test.isEnabled = true
                     status.text = "$result\n\nTo test the whole thing, switch Wi-Fi off, wait until the history below says " +
-                        "\"on mobile data\", then switch it back on. For the next 15 minutes there's no need to stay away."
+                        "\"Off Wi-Fi\", then switch it back on. For the next 15 minutes there's no need to stay away."
                     showHistory()
                 }
             }.start()
