@@ -11,6 +11,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.provider.Settings
 import org.json.JSONObject
 import java.net.InetSocketAddress
 import kotlin.math.asin
@@ -21,8 +22,10 @@ import kotlin.math.sin
 /**
  * Switches the light on for 10 minutes when the phone gets home.
  *
- * Nothing runs in between: Android is asked to wake the app once when the phone moves to mobile data
- * (LEAVE), and then once when it is back on Wi-Fi (ARRIVE). "Home" is the Wi-Fi where the bulb itself
+ * Arriving: Android wakes the app once when the phone is back on Wi-Fi (ARRIVE).
+ * Leaving is noticed by whichever comes first: mobile data taking over (LEAVE), the Wi-Fi switch being
+ * flipped (TOGGLE), or a tiny look every 15 minutes at whether the phone is on Wi-Fi (CHECK), which
+ * uses no network and is what works with mobile data off. "Home" is the Wi-Fi where the bulb itself
  * answers, so no location permission is needed and no network name is stored.
  */
 object Home {
@@ -30,6 +33,8 @@ object Home {
     const val JOB_LEAVE = 1
     const val JOB_ARRIVE = 2
     const val JOB_REFRESH = 3
+    const val JOB_CHECK = 4
+    const val JOB_TOGGLE = 5
 
     // Shorter gaps are Wi-Fi hiccups, not somebody coming home.
     const val MIN_AWAY_MS = 5 * 60_000L
@@ -77,8 +82,7 @@ object Home {
     fun summary(c: Context): String {
         val name = prefs(c).getString("name", "") ?: ""
         return "On. Home is " + (if (name.isEmpty()) "your bulb's Wi-Fi" else "\"$name\"") +
-            ". The light comes on when you've been away for 5 minutes or more, and goes off after 10 minutes." +
-            (if (mobileDataOff(c)) "\n\nMobile data is off on this phone, so the app can't notice when you leave. Switch it on." else "")
+            ". The light comes on when you've been away for about 20 minutes or more, often sooner, and goes off after 10 minutes."
     }
 
     /** Call while on the home Wi-Fi, off the main thread. Throws with a readable message if home can't be confirmed. */
@@ -89,7 +93,7 @@ object Home {
         if (!info.online) throw Exception("The bulb is offline. Check its wall switch, then try again.")
         if (!bulbIsHere(c, net, info.ip)) throw Exception("Your bulb isn't on this Wi-Fi. Connect to your home Wi-Fi and try again.")
         prefs(c).edit().putBoolean("on", true).putLong("leftAt", 0).putString("name", info.ssid).apply()
-        arm(c, JOB_LEAVE)
+        ensureArmed(c)
     }
 
     fun disable(c: Context) {
@@ -97,13 +101,17 @@ object Home {
         val js = c.getSystemService(JobScheduler::class.java)
         js.cancel(JOB_LEAVE)
         js.cancel(JOB_ARRIVE)
+        js.cancel(JOB_CHECK)
+        js.cancel(JOB_TOGGLE)
     }
 
-    /** Puts the wake-up back if Android has dropped it (for example after a force stop). */
+    /** Puts the wake-ups back if Android has dropped any (after a force stop, a restart or an update). */
     fun ensureArmed(c: Context) {
         if (!enabled(c)) return
         val js = c.getSystemService(JobScheduler::class.java)
         if (js.getPendingJob(JOB_LEAVE) == null && js.getPendingJob(JOB_ARRIVE) == null) arm(c, JOB_LEAVE)
+        if (js.getPendingJob(JOB_CHECK) == null) arm(c, JOB_CHECK)
+        if (js.getPendingJob(JOB_TOGGLE) == null) arm(c, JOB_TOGGLE)
     }
 
     fun arm(c: Context, id: Int) {
@@ -114,6 +122,11 @@ object Home {
         val b = JobInfo.Builder(id, ComponentName(c, HomeJob::class.java))
         if (id == JOB_REFRESH) {
             return b.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(SECONDS * 1000L + 5000).build()
+        }
+        if (id == JOB_CHECK) return b.setPeriodic(15 * 60_000L).setPersisted(true).build()
+        if (id == JOB_TOGGLE) {
+            return b.addTriggerContentUri(JobInfo.TriggerContentUri(Settings.Global.getUriFor(Settings.Global.WIFI_ON), 0))
+                .setTriggerContentUpdateDelay(2000).setTriggerContentMaxDelay(5000).build()
         }
         val transport = if (id == JOB_LEAVE) NetworkCapabilities.TRANSPORT_CELLULAR else NetworkCapabilities.TRANSPORT_WIFI
         if (Build.VERSION.SDK_INT >= 28) {
@@ -195,11 +208,6 @@ object Home {
         return !same
     }
 
-    /** Leaving is noticed when mobile data takes over, so it has to be on. */
-    fun mobileDataOff(c: Context) = try {
-        !c.getSystemService(android.telephony.TelephonyManager::class.java).isDataEnabled
-    } catch (_: Exception) { false }
-
     /** Short history of what the app saw and decided, newest first, shown in settings. */
     fun history(c: Context) = prefs(c).getString("history", "") ?: ""
 
@@ -264,6 +272,11 @@ class HomeJob : JobService() {
             try {
                 when (p.jobId) {
                     Home.JOB_LEAVE -> left()
+                    Home.JOB_CHECK -> { Home.ensureArmed(this); if (Home.wifi(this) == null) left() }
+                    Home.JOB_TOGGLE -> {
+                        if (Home.wifi(this) == null) left()
+                        if (Home.enabled(this)) Home.arm(this, Home.JOB_TOGGLE)
+                    }
                     Home.JOB_ARRIVE -> retry = arrived()
                     Home.JOB_REFRESH -> { Light.fetch(this); LightWidget.renderAll(this) }
                 }
@@ -279,14 +292,17 @@ class HomeJob : JobService() {
     }
 
     // The connection went away while working: run again when it is back.
-    override fun onStopJob(p: JobParameters) = p.jobId != Home.JOB_REFRESH && Home.enabled(this)
+    override fun onStopJob(p: JobParameters) =
+        (p.jobId == Home.JOB_LEAVE || p.jobId == Home.JOB_ARRIVE) && Home.enabled(this)
 
     private fun left() {
         if (!Home.enabled(this)) return
+        // Already known to be away and waiting for Wi-Fi.
+        if (getSystemService(JobScheduler::class.java).getPendingJob(Home.JOB_ARRIVE) != null) return
         // Keep the first time if we've only passed through some other Wi-Fi since leaving.
         if (Home.leftAt(this) == 0L) Home.setLeftAt(this, System.currentTimeMillis())
         Home.setArrivedAt(this, 0)
-        Home.note(this, "Off Wi-Fi, on mobile data")
+        Home.note(this, "Off Wi-Fi")
         Home.arm(this, Home.JOB_ARRIVE)
     }
 
