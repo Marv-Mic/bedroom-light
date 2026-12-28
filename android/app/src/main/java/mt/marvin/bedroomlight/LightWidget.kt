@@ -3,6 +3,7 @@ package mt.marvin.bedroomlight
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,7 @@ class LightWidget : AppWidgetProvider() {
 
     override fun onUpdate(c: Context, mgr: AppWidgetManager, ids: IntArray) {
         renderAll(c)
+        Home.ensureArmed(c)
         val pending = goAsync()
         Thread {
             if (Light.key(c).isNotEmpty()) try { Light.fetch(c) } catch (_: Exception) {}
@@ -28,31 +30,6 @@ class LightWidget : AppWidgetProvider() {
 
     override fun onAppWidgetOptionsChanged(c: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) {
         renderAll(c)
-    }
-
-    override fun onReceive(c: Context, i: Intent) {
-        super.onReceive(c, i)
-        val which = when (i.action) {
-            ACT_OFF -> "off"
-            ACT_WARM -> "warm"
-            ACT_WHITE -> "white"
-            else -> return
-        }
-        val pending = goAsync()
-        Thread {
-            try {
-                val t = Light.decide(Light.cached(c), which)
-                Light.store(c, t)
-                renderAll(c)
-                Light.set(c, t)
-            } catch (e: Exception) {
-                toast(c, e.message ?: "Couldn't reach the bulb")
-                try { Light.fetch(c) } catch (_: Exception) {}
-            } finally {
-                renderAll(c)
-                pending.finish()
-            }
-        }.start()
     }
 
     companion object {
@@ -117,7 +94,7 @@ class LightWidget : AppWidgetProvider() {
         }
 
         private fun action(c: Context, act: String, code: Int): PendingIntent {
-            val i = Intent(c, LightWidget::class.java).setAction(act)
+            val i = Intent(c, TapReceiver::class.java).setAction(act)
             return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
@@ -134,5 +111,32 @@ class LightWidget : AppWidgetProvider() {
         fun toast(c: Context, msg: String) {
             Handler(Looper.getMainLooper()).post { Toast.makeText(c, msg, Toast.LENGTH_SHORT).show() }
         }
+    }
+}
+
+/** The widget's buttons. Not exported, so only this app's own widget can press them. */
+class TapReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val which = when (i.action) {
+            LightWidget.ACT_OFF -> "off"
+            LightWidget.ACT_WARM -> "warm"
+            LightWidget.ACT_WHITE -> "white"
+            else -> return
+        }
+        val pending = goAsync()
+        Thread {
+            try {
+                val t = Light.decide(Light.cached(c), which)
+                Light.store(c, t)
+                LightWidget.renderAll(c)
+                Light.set(c, t)
+            } catch (e: Exception) {
+                LightWidget.toast(c, e.message ?: "Couldn't reach the bulb")
+                try { Light.fetch(c) } catch (_: Exception) {}
+            } finally {
+                LightWidget.renderAll(c)
+                pending.finish()
+            }
+        }.start()
     }
 }
