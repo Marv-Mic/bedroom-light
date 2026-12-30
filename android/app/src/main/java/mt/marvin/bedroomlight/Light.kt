@@ -19,7 +19,7 @@ object Light {
     const val DEFAULT_SERVER = "shelly-292-eu.shelly.cloud"
     const val DEFAULT_DEVICE = "0892724226ec"
 
-    fun isWarm(s: LightState) = s.on && s.ct <= 3200 && s.brightness <= 5
+    fun isWarm(s: LightState) = s.on && s.ct <= 3200 && s.brightness <= 2
     fun isWhite(s: LightState) = s.on && s.ct >= 6000 && s.brightness >= 90
 
     private fun prefs(c: Context) = c.getSharedPreferences("light", Context.MODE_PRIVATE)
@@ -220,11 +220,25 @@ object Light {
         return floatArrayOf(w[0] / s, w[1] / s, w[2] / s)
     }
 
-    fun toLight(bc: FloatArray): LightState {
-        val b = ((1 - bc[0]) * 100).roundToInt()
-        val t = if (bc[1] + bc[2] > 0) bc[2] / (bc[1] + bc[2]) else 0.5f
-        val ct = (((2700 + t * 3800) / 100).roundToInt()) * 100
-        return LightState(b >= 1, max(1, b), ct)
+    /** Where the triangle's dot can stop: off, then the same levels on warm, middle and white. */
+    val stops: List<LightState> = buildList {
+        add(LightState(false, 1, 4600))
+        for (b in listOf(5, 25, 50, 70, 100)) {
+            add(LightState(true, b, 2700))
+            if (b > 5) add(LightState(true, b, 4600)) // no room for a middle stop near the tip
+            add(LightState(true, b, 6500))
+        }
+    }
+
+    /** The stop closest to a touch, measured on screen (w and h are the triangle's size). */
+    fun snap(x: Float, y: Float, w: Int, h: Int): LightState {
+        val t = pos(clamp(x, y))
+        return stops.minBy {
+            val p = pos(fromLight(it))
+            val dx = (p[0] - t[0]) * w
+            val dy = (p[1] - t[1]) * h
+            dx * dx + dy * dy
+        }
     }
 
     fun fromLight(s: LightState): FloatArray {
