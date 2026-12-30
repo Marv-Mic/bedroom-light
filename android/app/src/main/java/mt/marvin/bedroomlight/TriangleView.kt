@@ -9,7 +9,7 @@ import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 
-/** The draggable triangle: off at the top, warm bottom-left, white bottom-right. The dot snaps to [Light.stops]. */
+/** The draggable triangle: off at the top, warm bottom-left, white bottom-right. */
 class TriangleView(c: Context, private val onPick: (LightState, Boolean) -> Unit) : View(c) {
 
     var bc = floatArrayOf(1f, 0f, 0f)
@@ -17,7 +17,6 @@ class TriangleView(c: Context, private val onPick: (LightState, Boolean) -> Unit
     var lit = false
         set(v) { field = v; invalidate() }
 
-    private var last: LightState? = null
     private var bg: Bitmap? = null
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -43,11 +42,6 @@ class TriangleView(c: Context, private val onPick: (LightState, Boolean) -> Unit
 
     override fun onDraw(cv: Canvas) {
         bg?.let { cv.drawBitmap(it, null, Rect(0, 0, width, height), bmpPaint) }
-        for (s in Light.stops) {
-            val q = Light.pos(Light.fromLight(s))
-            p.color = 0x99000000.toInt(); cv.drawCircle(q[0] * width, q[1] * height, 3.5f * dp, p)
-            p.color = 0xFFFFFFFF.toInt(); cv.drawCircle(q[0] * width, q[1] * height, 2.2f * dp, p)
-        }
         val pt = Light.pos(bc)
         val x = pt[0] * width
         val y = pt[1] * height
@@ -63,15 +57,10 @@ class TriangleView(c: Context, private val onPick: (LightState, Boolean) -> Unit
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                val s = Light.snap(e.x / width, e.y / height, width, height)
-                val up = e.actionMasked == MotionEvent.ACTION_UP
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) last = null
-                if (s != last || up) {
-                    last = s
-                    bc = Light.fromLight(s)
-                    lit = s.on
-                    onPick(s, up)
-                }
+                bc = Light.clamp(e.x / width, e.y / height)
+                val s = Light.toLight(bc)
+                lit = s.on
+                onPick(s, e.actionMasked == MotionEvent.ACTION_UP)
                 return true
             }
         }
