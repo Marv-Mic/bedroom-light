@@ -5,9 +5,14 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      play_pem:
+        description: "Google Play's public encryption key, to hand Play the signing key (encrypted, so only Google can open it)"
+        required: false
 
 permissions:
   contents: write
+  id-token: write      # lets Google check that an upload really comes from this repository
 
 jobs:
   build:
@@ -20,7 +25,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.11.1"
       - name: Create the signing key on the first run
         env:
           KS_PASS: ${{ secrets.KS_PASS }}
@@ -41,14 +46,56 @@ jobs:
         working-directory: android
         env:
           KS_PASS: ${{ secrets.KS_PASS }}
-        run: gradle assembleRelease --no-daemon --stacktrace
-      - name: Publish as the "widget-latest" release
+        run: gradle assembleDirectRelease bundlePlayRelease --no-daemon --stacktrace
+      - name: Keep the Google Play version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk bedroom-light.apk
+          cp android/app/build/outputs/bundle/playRelease/app-play-release.aab bedroom-light-play.aab
+          gh release delete play -y --cleanup-tag || true
+          gh release create play bedroom-light-play.aab --prerelease --target "$GITHUB_SHA" \
+            --title "Bedroom light for Google Play (build ${{ github.run_number }})" \
+            --notes "Only for uploading to Play Console. It can't be installed directly."
+      - name: Lock the signing key for Google Play
+        if: inputs.play_pem != ''
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          PLAY_PEM: ${{ inputs.play_pem }}
+        run: |
+          printf '%s' "$PLAY_PEM" > play.pem
+          curl -sSfo pepk.jar https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          java -jar pepk.jar --keystore=android/app/release.p12 --alias=light --output=play-key.zip \
+            --include-cert --rsa-aes-encryption --encryption-key-path=play.pem \
+            --keystore-pass="$KS_PASS" --key-pass="$KS_PASS"
+      - uses: actions/upload-artifact@v4
+        if: inputs.play_pem != ''
+        with:
+          name: play-key
+          path: play-key.zip
+          retention-days: 1
+      - name: Publish as the "widget-latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/direct/release/app-direct-release.apk bedroom-light.apk
           echo "${{ github.run_number }}" > version.txt
           gh release delete widget-latest -y --cleanup-tag || true
           gh release create widget-latest bedroom-light.apk version.txt \
             --title "Bedroom light widget (build ${{ github.run_number }})" \
             --notes "Download bedroom-light.apk on your phone and open it to install or update."
+      - name: Sign in to Google Play (no stored key)
+        id: play
+        if: github.ref == 'refs/heads/main'
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: projects/412001783240/locations/global/workloadIdentityPools/github/providers/github
+          service_account: play-uploader@gen-lang-client-0330503255.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Put it on Google Play's internal test
+        if: github.ref == 'refs/heads/main'
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+        run: python3 .github/play.py mt.marvin.bedroomlight bedroom-light-play.aab
