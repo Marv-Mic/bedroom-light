@@ -91,7 +91,7 @@ class SettingsActivity : Activity() {
         col.addView(upd, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(32) })
         col.addView(updBtn, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         upd.text = "Version: build ${Updater.current(this)}"
-        updBtn.setOnClickListener { checkOrInstall(upd, updBtn) }
+        updBtn.setOnClickListener { Updater.tap(this, { upd.text = it }, { updBtn.text = it }) }
 
         // Activity log
         val logTitle = TextView(this).apply {
@@ -104,6 +104,16 @@ class SettingsActivity : Activity() {
         col.addView(logView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(getColor(R.color.icon_bg)); addView(col) })
+        // From Android 15 on, this screen would otherwise run under the status bar, the buttons and the keyboard.
+        if (applicationInfo.targetSdkVersion >= 35 && android.os.Build.VERSION.SDK_INT >= 30) findViewById<android.view.View>(android.R.id.content).apply {
+            setBackgroundColor(getColor(R.color.icon_bg))
+            setOnApplyWindowInsetsListener { v, i ->
+                val t = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime()
+                val e = i.getInsets(t)
+                v.setPadding(e.left, e.top, e.right, e.bottom)
+                android.view.WindowInsets.CONSUMED
+            }
+        }
 
 
     }
@@ -203,38 +213,5 @@ class SettingsActivity : Activity() {
         getSharedPreferences("home", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsChanged)
         showHistory()
         logView?.text = Light.logText(this).ifEmpty { "Nothing yet." }
-    }
-
-    private var pending: Long? = null
-
-    private fun checkOrInstall(status: TextView, btn: TextView) {
-        val v = pending
-        if (v == null) {
-            status.text = "Checking…"
-            Thread {
-                val n = Updater.newer(this)
-                runOnUiThread {
-                    pending = n
-                    if (n == null) status.text = "Up to date (build ${Updater.current(this)})."
-                    else { status.text = "Build $n is available (you have ${Updater.current(this)})."; btn.text = "Update now" }
-                }
-            }.start()
-            return
-        }
-        if (!packageManager.canRequestPackageInstalls()) {
-            status.text = "Allow \"Install unknown apps\" for Bedroom light, then come back and tap Update now again."
-            startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                android.net.Uri.parse("package:$packageName")))
-            return
-        }
-        status.text = "Downloading build $v…"
-        Thread {
-            try {
-                Updater.install(this)
-                runOnUiThread { status.text = "Installing build $v…" }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Update failed: " + (e.message ?: "unknown error") }
-            }
-        }.start()
     }
 }

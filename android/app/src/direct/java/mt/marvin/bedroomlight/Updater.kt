@@ -1,5 +1,6 @@
 package mt.marvin.bedroomlight
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -33,6 +34,39 @@ object Updater {
     } catch (e: Exception) { null }
 
     fun newer(c: Context): Long? = latest()?.takeIf { it > current(c) }
+
+    private var pending: Long? = null
+
+    /** First tap checks, second tap installs. say: the line above the button. button: the button's own text. */
+    fun tap(a: Activity, say: (String) -> Unit, button: (String) -> Unit) {
+        val v = pending
+        if (v == null) {
+            say("Checking…")
+            Thread {
+                val n = newer(a)
+                a.runOnUiThread {
+                    pending = n
+                    if (n == null) say("Up to date (build ${current(a)}).")
+                    else { say("Build $n is available (you have ${current(a)})."); button("Update now") }
+                }
+            }.start()
+            return
+        }
+        if (!a.packageManager.canRequestPackageInstalls()) {
+            say("Allow \"Install unknown apps\" for Bedroom light, then come back and tap Update now again.")
+            a.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${a.packageName}")))
+            return
+        }
+        say("Downloading build $v…")
+        Thread {
+            try {
+                install(a)
+                a.runOnUiThread { say("Installing build $v…") }
+            } catch (e: Exception) {
+                a.runOnUiThread { say("Update failed: " + (e.message ?: "unknown error")) }
+            }
+        }.start()
+    }
 
     /** Run in the background. Downloads the APK and hands it to Android's installer. */
     fun install(c: Context) {
