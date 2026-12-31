@@ -92,6 +92,9 @@ class SettingsActivity : Activity() {
         col.addView(updBtn, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         upd.text = "Version: build ${Updater.current(this)}"
         updBtn.setOnClickListener { Updater.tap(this, { upd.text = it }, { updBtn.text = it }) }
+        val privacy = button("Privacy policy", getColor(R.color.icon_bg), getColor(R.color.icon_fg))
+        privacy.setOnClickListener { try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://marv-mic.github.io/bedroom-light/privacy.html"))) } catch (_: Exception) {} }
+        col.addView(privacy, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
 
         // Activity log
         val logTitle = TextView(this).apply {
