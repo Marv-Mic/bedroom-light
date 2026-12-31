@@ -1,0 +1,22 @@
+{
+ "fitness": {
+  "name": "Fitness",
+  "short": "Food, weight and training in one place, with simple rules instead of guesswork.",
+  "full": "A private app for logging food, weight and workouts.\n\n- Log food by barcode, by a photo of the nutrition label, or by describing it in a few words\n- See calories, protein, carbs, fat and vitamins for the day or the last 7 days\n- Weigh in with one tap and follow the trend without the daily swings\n- Plan workouts, log sets and see your estimated best on each lift\n- A coach that uses fixed rules and your own numbers\n\nEverything is kept on the phone and works without signing in. The optional online sync only works for the owner's own account. Fitness gives general information and estimates, not medical advice.\n\nThis app is made for personal use and shared by invitation only."
+ },
+ "mazda2": {
+  "name": "Mazda 2",
+  "short": "My own car app: trips, fuel costs, car battery and dashcam clips on the phone.",
+  "full": "A personal companion app for one car and its Viofo dashcam.\n\n- Connects to the dashcam over the camera's own Wi-Fi\n- Shows locked and parking clips first and saves them to the gallery\n- Live view from the camera\n- Trip list with distance and cost, worked out from the dashcam's GPS\n- Fuel log with real consumption\n- Car battery voltage and where the car was parked\n\nNeeds a compatible Viofo dashcam for clips, trips and battery readings. The fuel log works without one.\n\nThis is an independent hobby app. It is not made by, connected to or approved by Mazda or Viofo. It is made for personal use and shared by invitation only."
+ },
+ "bedroom-light": {
+  "name": "Bedroom light",
+  "short": "Home screen widget for one Shelly bulb: off, warm 1% or white 100%.",
+  "full": "A small widget that controls a Shelly Duo bulb through your own Shelly Cloud key.\n\n- Off, warm 1% or white 100% with one tap\n- Three widget sizes that follow the phone's theme\n- A colour triangle to pick any warmth and brightness\n- Optional: the light comes on when you get home and goes off after 10 minutes\n\nYou need a Shelly Duo bulb and your own Shelly Cloud key, which stays on the phone.\n\nThis is an independent hobby app, not made by or connected to Shelly. It is made for personal use and shared by invitation only."
+ },
+ "meds": {
+  "name": "Meds",
+  "short": "A simple personal list with reminders and a calendar of what you ticked off.",
+  "full": "A plain reminder and tick-off list for things you take every day.\n\n- Add your own items with morning, afternoon, evening or any time\n- Get a reminder only if something isn't ticked yet\n- See the month at a glance\n- Works offline, with no account\n\nThe list is kept only on your phone. Meds is a reminder list. It gives no medical advice, doesn't check doses or interactions, and doesn't diagnose or treat anything. Ask a doctor or pharmacist about your medication.\n\nThis app is made for personal use and shared by invitation only."
+ }
+}
